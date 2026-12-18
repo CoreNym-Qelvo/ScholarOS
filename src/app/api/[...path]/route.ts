@@ -1,0 +1,119 @@
+import { z } from "zod";
+import { activities, byDate, heatmapRange, levelFor, summarize } from "@/lib/metrics";
+import { today } from "@/lib/dates";
+import { schemas, type Collection, type State } from "@/lib/model";
+import { authenticate, callback, deleteIdentity, guest, requireUser } from "@/server/auth";
+import { flushDeletedFiles, removeFile, serveFile, upload } from "@/server/files";
+import { getRules } from "@/server/rules";
+import { getState, writeState } from "@/server/store";
+import { createId, deleteRecord, missing, owned, saveRecord, saveSemesterPlan, study, updateProfile } from "@/server/mutations";
+import { errorResponse, HttpError, json, readBody, validOrigin } from "@/server/http";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+type Route = { params: Promise<{ path: string[] }> };
+
+function contributions(state: State, detail: string | undefined, url: URL) {
+  const now = today(state.profile.timezone);
+  const list = activities(state);
+  if (detail === "stats") return summarize(list, now);
+  if (detail) {
+    const date = z.iso.date().parse(detail);
+    return list.filter(item => item.date === date);
+  }
+  const year = url.searchParams.get("year");
+  const range = heatmapRange(now, year ? z.coerce.number().int().min(1000).max(9998).parse(year) : undefined);
+  const days = byDate(list);
+  return range.days.filter(date => date >= range.start && date <= range.end).map(date => {
+    const entries = days.get(date) || [];
+    return { date, count: entries.length, level: levelFor(entries.length), seconds: entries.reduce((n, a) => n + a.seconds, 0) };
+  });
+}
+
+const redirect = (path: string) => new Response(null, {
+  status: 303, headers: { location: path, "cache-control": "no-store, private" },
+});
+
+async function handle(request: Request, route: Route) {
+  const { method } = request;
+  const { path } = await route.params;
+  const [section, arg] = path;
+  const url = new URL(request.url);
+  if (path.length > 2) throw missing();
+  if (method !== "GET" && !validOrigin(request)) throw new HttpError(403, "Invalid request origin.");
+  if (section === "auth" && arg) {
+    if (method === "GET" && arg === "guest") {
+      if (!validOrigin(request)) return redirect("/login");
+      await guest(url.searchParams.get("locale") ?? undefined);
+      return redirect("/dashboard");
+    }
+    if (method === "GET" && arg === "callback") return redirect(await callback(url));
+    if (method === "POST" && arg === "delete") {
+      const user = await requireUser(request);
+      await deleteIdentity(user);
+      await flushDeletedFiles();
+      return json({ redirect: "/login" });
+    }
+    if (method === "POST") {
+      if (arg === "logout" && request.headers.has("x-ossd-workspace")) await requireUser(request);
+      return json(await authenticate(arg, await readBody(request), url));
+    }
+    throw missing();
+  }
+
+  const user = await requireUser(request);
+  const key = request.headers.get("idempotency-key");
+  if (section === "uploads") {
+    if (method === "POST" && !arg) return json(await upload(user, request), 201);
+    if (method === "GET" && arg) return serveFile(user, arg, url.searchParams.get("download") === "1");
+    if (method === "DELETE" && arg) return json(await removeFile(user, z.uuid().parse(arg)));
+    throw missing();
+  }
+  if (section === "study" && method === "POST" && arg) {
+    const body = await readBody(request);
+    const id = createId(user.id, `study.${arg}`, key);
+    return json(await writeState(user, `study.${arg}`, data => study(data, arg, body, id)));
+  }
+  if (section === "profile" && method === "PATCH" && !arg) {
+    const body = await readBody(request);
+    return json(await writeState(user, "profile.update", data => updateProfile(data, body)));
+  }
+  if (section === "semester-plan" && method === "POST" && !arg) {
+    const body = await readBody(request);
+    return json(await writeState(user, "semester-plan.save", state => saveSemesterPlan(state, body, user.id, key)));
+  }
+  if (method === "GET") {
+    if (section === "graduation" && arg === "rules") return json(await getRules(user));
+    const state = await getState(user);
+    if (section === "state" && !arg) return json(state);
+    if (section === "profile" && !arg) return json(state.profile);
+    if (section === "contributions") return json(contributions(state, arg, url));
+    if (!Object.hasOwn(schemas, section)) throw missing();
+    const items = state[section as Collection];
+    if (!arg) return json(items);
+    const id = z.uuid().parse(arg);
+    return json(owned<{ id: string }>(items, id));
+  }
+  if (!Object.hasOwn(schemas, section)) throw missing();
+  const collection = section as Collection;
+  if (method === "DELETE" && arg) {
+    const id = z.uuid().parse(arg);
+    if (section === "resources") return json(await removeFile(user, id));
+    return json(await writeState(user, `${section}.delete`, state => deleteRecord(state, collection, id)));
+  }
+  const create = method === "POST" && !arg;
+  if (!create && !(method === "PATCH" && arg)) throw new HttpError(405, "Method not allowed.");
+  const body = await readBody(request);
+  const id = create ? createId(user.id, collection, key) : z.uuid().parse(arg);
+  const rules = collection === "graduation" ? await getRules(user) : undefined;
+  const saved = await writeState(user, `${section}.${create ? "create" : "update"}`, state =>
+    saveRecord(state, collection, id, body, create, rules));
+  return json(saved, create ? 201 : 200);
+}
+
+async function dispatch(request: Request, route: Route) {
+  try { return await handle(request, route); }
+  catch (error) { return errorResponse(error); }
+}
+
+export { dispatch as GET, dispatch as POST, dispatch as PATCH, dispatch as DELETE };

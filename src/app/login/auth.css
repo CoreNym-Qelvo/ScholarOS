@@ -1,0 +1,26 @@
+.auth-screen{min-height:100dvh;display:grid;grid-template-rows:auto 1fr}
+.auth-screen>header{padding:24px 34px}
+.auth-back{display:inline-flex;align-items:center;gap:8px;font-size:13px;min-height:38px;color:var(--muted)}
+.auth-back:hover{color:var(--text)}
+.auth-content{width:min(380px,calc(100% - 44px));align-self:center;justify-self:center;padding:22px 0 max(52px,13dvh)}
+.auth-content h1{font-size:28px}
+.auth-content input{background:var(--surface);min-height:44px}
+.auth-content form{margin:26px 0}
+.auth-content .btn{min-height:44px;font-size:14px}
+.auth-content a{color:var(--lilac);font-weight:520}
+.auth-content a:hover{text-decoration:underline;text-underline-offset:3px}
+.auth-preserve{font-size:13px;margin-top:10px}
+.auth-switch{text-align:center;font-size:13px}
+.auth-forgot{align-self:flex-end;font-size:13px;margin-top:-4px}
+.auth-password{position:relative;margin-top:6px}
+.auth-password input{padding-right:44px}
+.auth-password button{position:absolute;right:6px;top:5px}
+.auth-error{color:var(--red);font-size:13px}
+.auth-spin{animation:auth-spin .9s linear infinite}
+@keyframes auth-spin{to{transform:rotate(360deg)}}
+@media(max-width:480px){
+  .auth-screen>header{padding:18px 22px}
+  .auth-content{padding-bottom:60px}
+  .auth-content h1{font-size:25px}
+  .auth-password input{font-size:16px}
+}

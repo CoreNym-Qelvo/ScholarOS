@@ -1,0 +1,27 @@
+.focus-timer{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:30px}
+.timer-body{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;padding:28px 0}
+.timer-body .row{color:var(--lilac);font-weight:550}
+.timer-body output{font-size:64px;line-height:1.15;font-variant-numeric:tabular-nums;font-weight:560}
+.timer-fields{padding:8px}
+.history-entry{border-bottom:1px solid var(--line);padding:16px 0;overflow-wrap:anywhere}
+.history-entry:last-child{border:none;padding-bottom:0}
+.history-entry:target{background:var(--hover)}
+.history-entry>div{flex:1;min-width:0}
+.history-entry .badge{margin-left:10px}
+.history-entry p{margin-top:5px}
+.personal .panel{max-width:780px;gap:20px}
+.personal .avatar{height:60px;width:60px;font-size:25px}
+.personal .panel .between{flex-wrap:wrap;overflow-wrap:anywhere}
+.profile-goals{border-top:1px solid var(--line);padding-top:20px}
+.profile-links{gap:12px 24px}
+.setting-link{color:var(--lilac);font-size:13px;display:inline-flex;align-items:center;gap:7px}
+.setting-link:hover{text-decoration:underline;text-underline-offset:3px}
+.personal .panel>.actions:last-child{margin-top:2px}
+.settings-saved{color:var(--mint);font-size:13px}
+@media(max-width:730px){
+  .settings-tabs{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .settings-tabs button{padding-inline:4px;white-space:normal}
+  .settings-tabs button:nth-child(3){grid-column:1/-1;grid-row:2}
+}
+@media(max-width:980px){.timer-body output{font-size:48px}}
+@media(max-width:760px){.focus-timer{grid-template-columns:minmax(0,1fr);gap:15px}.timer-body output{font-size:42px}.timer-fields{padding:0}}

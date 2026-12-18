@@ -1,0 +1,324 @@
+.acad {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.acad > *, .acad .stack > * { min-width: 0; }
+.acad h2 { font-size: 17px; font-weight: 640; }
+.acad h3 { font-size: 15px; font-weight: 620; }
+.acad h1, .acad h2, .acad h3, .acad p, .acad dd { overflow-wrap: anywhere; }
+.acad small { font-size: 12px; }
+.acad-hint { color: var(--muted); font-size: 13px; }
+.acad-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.acad-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  align-self: flex-start;
+  font-size: 13px;
+}
+.acad-link:hover, .acad-back:hover { color: var(--accent); }
+.acad-wrap, .acad-toolbar, .acad-calendar-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.acad-toolbar { justify-content: space-between; }
+.acad-toolbar select, .acad-calendar-controls select {
+  width: auto;
+  max-width: min(100%, 240px);
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.acad-filter { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1; min-width: min(100%, 230px); }
+.acad-search { flex: 1; position: relative; max-width: 360px; min-width: min(100%, 180px); }
+.acad-search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.acad-search input { padding-inline-start: 38px; }
+.acad-tools { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.acad-form .acad-err { color: var(--red); font-size: 13px; }
+.acad-form .acad-colors { min-height: 38px; gap: 8px; }
+.acad-colors button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #171719;
+}
+.acad-colors button[aria-pressed=true] { outline: 1px solid var(--text); outline-offset: 2px; }
+.acad-form [type="file"] { width: 100%; max-width: 100%; color: var(--muted); font-size: 13px; }
+.acad-form [type="file"]::file-selector-button {
+  cursor: pointer;
+  color: var(--text);
+  background: var(--hover);
+  padding: 7px 10px;
+  border-radius: 6px;
+  margin-right: 10px;
+  border: 1px solid var(--line);
+}
+.acad-form .actions > .acad-delete { margin-inline-end: auto; color: var(--red); }
+.acad-form [type="datetime-local"], .acad-form [type="date"] { min-width: 0; }
+.acad-form textarea { min-height: 65px; }
+.acad-table-wrap { max-width: 100%; overflow-x: auto; }
+.acad-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+.acad-table td, .acad-table th { padding: 14px 12px; vertical-align: middle; }
+.acad-table th { font-weight: 500; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.acad-table td { white-space: nowrap; border-top: 1px solid var(--line); }
+.acad-table td:first-child, .acad-table th:first-child { padding-left: 0; }
+.acad-table td:last-child, .acad-table th:last-child { padding-right: 0; text-align: right; }
+.acad-table td.acad-title { min-width: 150px; max-width: 360px; white-space: normal; overflow-wrap: anywhere; }
+.acad-title a, .acad-title button { font-weight: 600; font-size: 14px; }
+.acad-data { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 22px; }
+.acad-data dt { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.acad-data dd { font-weight: 550; }
+.acad-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr)); gap: 12px; }
+.acad-stat {
+  background: var(--tone);
+  color: #16161a;
+  border-radius: 8px;
+  padding: 18px;
+  min-width: 0;
+  display: grid;
+  align-content: space-between;
+  gap: 12px;
+  font-weight: 530;
+  font-size: 13px;
+}
+.acad-stat strong { font-size: 26px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.acad-stat span { display: flex; align-items: center; gap: 8px; }
+[data-theme=light] .acad-stat { background: color-mix(in srgb, var(--tone) 30%, white); }
+.acad-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  border-radius: 5px;
+}
+[data-theme="light"] .acad-tag { color: color-mix(in srgb, var(--tone) 42%, #12121a); }
+.acad-progress { height: 5px; background-color: var(--hover); border-radius: 4px; overflow: hidden; }
+.acad-progress > span { display: block; height: 100%; background: var(--tone, var(--accent)); }
+.acad-tabs { overflow-x: auto; max-width: 100%; align-self: flex-start; white-space: nowrap; }
+.acad-list > * + * { border-top: 1px solid var(--line); }
+.acad-list > * { padding-block: 14px; }
+.acad-list > :last-child { padding-bottom: 0; }
+.acad-list > :first-child { padding-top: 0; }
+.acad-list .between > div { min-width: 0; overflow-wrap: anywhere; }
+.acad .acad-warn { color: var(--red); }
+.acad-status { display: inline-flex; position: relative; }
+.acad-status .acad-tag::after {
+  content: "";
+  height: 5px;
+  width: 5px;
+  border-right: 1px solid;
+  border-bottom: 1px solid;
+  transform: rotate(45deg) translateY(-2px);
+  margin-left: 2px;
+}
+.acad-status:focus-within { outline: 1px solid var(--accent); border-radius: 4px; }
+.acad-status select { position: absolute; inset: 0; height: 100%; width: 100%; opacity: 0; cursor: pointer; }
+.acad-kanban { display: grid; grid-template-columns: repeat(4, minmax(215px, 1fr)); gap: 14px; overflow-x: auto; }
+.acad-kanban section { min-height: 220px; border-top: 3px solid var(--muted); padding: 12px 0; }
+.acad-kanban section:nth-child(2) { border-color: var(--lilac); }
+.acad-kanban section:nth-child(3) { border-color: var(--blue); }
+.acad-kanban section:nth-child(4) { border-color: var(--mint); }
+.acad-kanban section.drop-target { background: var(--hover); }
+.acad-kanban article {
+  margin-top: 12px;
+  padding: 12px 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  gap: 10px;
+  cursor: grab;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.acad-kanban article .acad-link { font-size: 15px; font-weight: 570; }
+.acad-calc { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(170px, 100%),1fr)); gap: 16px; align-items: end; }
+.acad-calc output strong { display: block; font-size: 23px; font-weight: 600; margin-top: 5px; color: var(--accent); }
+.acad-calc output strong.acad-warn { color: var(--red); }
+.acad-profile {
+  display: grid;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.acad-profile .row { font-weight: 560; gap: 7px; }
+.acad-profile .row svg { color: var(--lilac); }
+.acad-profile .acad-wrap { min-width: 0; }
+.acad-profile h3 { margin-bottom: 6px; }
+.acad-graduation-plan { border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+.acad-graduation-plan .acad-link { font-weight: 560; gap: 7px; }
+.acad-graduation-plan .acad-link svg { color: var(--mint); }
+.acad-semesters .acad-data { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.acad-semesters .acad-data > div { display: flex; flex-direction: column; }
+.acad-semesters dt { overflow-wrap: anywhere; }
+.acad-semesters dd { margin-top: auto; font-size: 20px; font-variant-numeric: tabular-nums; }
+.acad-semesters .acad-list .acad-link { align-items: flex-start; }
+.acad-semesters .acad-hint { margin-top: 4px; }
+.acad-website { color: var(--accent); display: inline-flex; align-items: center; gap: 5px; }
+.acad-website:hover { text-decoration: underline; }
+.acad-template { display: grid; gap: 14px; overflow-wrap: anywhere; }
+.acad-template-title { display: grid; gap: 6px; min-width: 0; flex: 1 1 280px; }
+.acad-template-title .acad-wrap { gap: 7px; }
+.acad-template-title .acad-wrap svg { color: var(--accent); }
+.acad-outline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr));
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 13px;
+}
+.acad-outline dt { color: var(--muted); margin-bottom: 6px; }
+.acad-outline dd { max-height: 160px; overflow: auto; }
+.acad-course-heading { min-width: 0; }
+.acad-course-heading .acad-hint { margin-top: 6px; }
+.acad-courses {
+  display: grid;
+  grid-template-columns: repeat(auto-fill,minmax(min(290px, 100%),1fr));
+  gap: 16px;
+}
+.acad .acad-course { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.acad-course header { padding: 14px 18px; color: #16161a; font-weight: 670; }
+.acad-course header a { min-width: 0; overflow-wrap: anywhere; }
+.acad-course header .icon-btn { color: #16161a; }
+.acad-course header .icon-btn:hover { background: rgb(0 0 0 / 9%); }
+.acad-course > .stack { flex: 1; padding: 18px; }
+.acad-course .acad-wrap { justify-content: space-between; margin-bottom: auto; }
+.acad-course strong { font-size: 20px; font-weight: 590; }
+.acad-course .acad-progress { margin-top: 9px; }
+.acad-next { display: flex; align-items: center; gap: 9px; font-size: 13px; min-height: 43px; }
+.acad-next svg { flex-shrink: 0; color: var(--muted); }
+.acad-next a { min-width: 0; overflow-wrap: anywhere; }
+.acad-week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 6px; }
+.acad-week button {
+  padding: 13px 0;
+  display: grid;
+  justify-items: center;
+  border-radius: 7px;
+  background: var(--surface);
+  gap: 4px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.acad-week button:hover { background: var(--hover); }
+.acad-week button[aria-current=date] { border-color: var(--accent); }
+.acad-week button strong { font-size: 17px; color: var(--text); }
+.acad-week button small { overflow-wrap: anywhere; max-width: 100%; }
+.acad-week button.selected { background: var(--mint); }
+.acad-week button.selected, .acad-week button.selected strong { color: var(--on-accent); }
+.acad-planner { display: grid; grid-template-columns: minmax(0,2fr) minmax(220px,1fr); gap: 16px; align-items: start; }
+.acad-planner section .acad-progress { margin-top: 8px; }
+.acad-plan { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: 12px; }
+.acad-plan > div { overflow-wrap: anywhere; display: grid; gap: 6px; }
+.acad-plan input { margin-top: 4px; }
+.acad-plan .active-date { color: var(--accent); }
+.acad-streak { gap: 18px 26px; color: var(--muted); font-size: 13px; }
+.acad-streak strong { color: var(--text); }
+.acad-streak svg { color: var(--peach); }
+.acad-requirement { display: grid; grid-template-columns: minmax(0,1fr) minmax(90px,20%) 130px 34px; gap: 18px; align-items: center; }
+.acad-requirement .acad-tag { justify-self: start; grid-column: 3; }
+.acad-requirement .acad-link { font-size: 14px; font-weight: 550; text-align: left; }
+.acad-requirement > div { overflow-wrap: anywhere; }
+.acad-requirement-bar { display: grid; gap: 5px; font-size: 12px; }
+.acad-verified { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); padding-inline: 5px; }
+.acad-mapping { display: grid; gap: 14px; overflow-y: auto; max-height: 30dvh; font-size: 13px; }
+.acad-mapping label:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+.acad-mapping span { overflow-wrap: anywhere; }
+.acad-mapping small { display: block; }
+.acad-report { min-height: 240px; container-type: inline-size; }
+.acad-report .blank-state { margin-block: auto; }
+.acad-pie { display: flex; flex: 1; gap: 18px; align-items: center; }
+.acad-pie-chart { width: 42%; max-width: 235px; min-width: 145px; height: 210px; position: relative; }
+.acad-pie-chart > strong { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%,-50%); pointer-events: none; font-size: 17px; }
+.acad-legend { color: var(--muted); font-size: 12px; }
+.acad-legend span { display: flex; gap: 7px; align-items: center; overflow-wrap: anywhere; }
+.acad-legend i { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+.acad-legend strong { color: var(--text); white-space: nowrap; }
+.acad-pie .acad-legend { display: grid; gap: 10px; flex: 1; min-width: 0; max-height: 210px; overflow-y: auto; }
+@container (width < 330px) {
+  .acad-pie { flex-direction: column; gap: 8px; }
+  .acad-pie-chart { width: 100%; height: 190px; }
+  .acad-pie .acad-legend { width: 100%; flex: none; }
+}
+.acad-calendar .fc {
+  --fc-border-color: var(--line);
+  --fc-page-bg-color: var(--surface);
+  --fc-neutral-bg-color: var(--hover);
+  --fc-list-event-hover-bg-color: var(--hover);
+  --fc-today-bg-color: color-mix(in srgb, var(--accent) 7%, transparent);
+  --fc-now-indicator-color: var(--red);
+  font-size: 13px;
+}
+.acad-calendar-body { min-width: 0; max-width: 100%; overflow-x: auto; }
+.acad-calendar-body.dayGridMonth { overflow: visible; }
+.acad-calendar-body.timeGridWeek > .fc { min-width: 620px; }
+.acad-calendar .fc .fc-col-header-cell { color: var(--muted); font-size: 12px; font-weight: 520; padding: 7px 0; }
+.acad-calendar .fc .fc-daygrid-day-frame { min-height: 98px; cursor: pointer; }
+.acad-calendar .fc .fc-daygrid-day-frame:hover { background: color-mix(in srgb, var(--hover) 30%, transparent); }
+.acad-calendar .fc .fc-daygrid-day-number { min-width: 24px; padding: 2px; margin: 5px; text-align: center; }
+.acad-calendar .fc .fc-day-today .fc-daygrid-day-number { border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 620; }
+.acad-calendar .fc .fc-event { cursor: pointer; font-size: 12px; font-weight: 540; }
+.acad-calendar .fc .fc-h-event { margin: 1px 3px 3px; padding: 2px 5px; border-radius: 4px; }
+.acad-calendar .fc .fc-h-event .fc-event-title { text-overflow: ellipsis; }
+.acad-calendar .fc .fc-event-time { font-size: 11px; font-weight: 540; }
+.acad-calendar .fc .fc-list-day-cushion, .acad-calendar .fc .fc-list-empty { background: var(--hover); }
+.acad-calendar .fc .fc-list-event td { padding-block: 12px; }
+.acad-calendar .fc .fc-list-event-time { white-space: nowrap; }
+.acad-calendar .fc .fc-list-event-title { overflow-wrap: anywhere; }
+.acad-calendar .fc .fc-timegrid-slot { height: 30px; cursor: pointer; }
+.acad-calendar .fc .fc-timegrid-slot-label-cushion { color: var(--muted); font-size: 12px; }
+.acad-calendar .fc .fc-popover { background: var(--surface); border-radius: 6px; }
+.acad-calendar .fc .fc-popover-header { padding: 8px; background: var(--hover); }
+@media (max-width: 680px) {
+  .acad > .acad-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: 100%; }
+  .acad > .acad-tabs button { white-space: normal; overflow-wrap: anywhere; padding: 5px 4px; min-width: 0; align-self: stretch; }
+  .acad-catalog > .acad-tabs { grid-template-columns: auto 1fr 1fr; }
+  .acad-catalog > .acad-tabs button { padding-inline: 8px; }
+  .acad-catalog > .acad-tabs svg { display: none; }
+  .acad-toolbar > .acad-tabs { flex-wrap: wrap; }
+  .acad-toolbar > .acad-tabs button { padding-inline: 8px; }
+  .acad-requirement { grid-template-columns: minmax(0,1fr) 100px 34px; gap: 6px; }
+  .acad-requirement > div:first-child { grid-column: 1/3; }
+  .acad-requirement .acad-tag { grid-column: 1; grid-row: 2; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .acad-requirement .acad-requirement-bar { grid-column: 2; grid-row: 2; }
+  .acad-requirement .icon-btn { grid-row: 1/3; grid-column: 3; }
+  .acad-week { gap: 3px; }
+  .acad-week button small { font-size: 10px; overflow-wrap: anywhere; }
+  .acad-planner { grid-template-columns: minmax(0,1fr); }
+  .acad-toolbar > .acad-filter { flex-basis: 100%; }
+  .acad-search { max-width: none; flex-basis: 100%; }
+  .acad-filter select { flex: 1; }
+  .acad-stat { padding: 14px; }
+  .acad-stat strong { font-size: 22px; }
+  .acad-data { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acad-calendar .fc .fc-daygrid-day-frame { min-height: 68px; }
+  .acad-calendar .fc .fc-daygrid-more-link {
+    width: 100%;
+    padding: 4px 0;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 5px;
+    background: var(--lilac);
+    color: var(--on-strong);
+  }
+  .acad-calendar .fc .fc-popover .fc-daygrid-event { white-space: normal; overflow-wrap: anywhere; }
+  .acad-calendar .fc .fc-col-header-cell { font-size: 10px; }
+  .acad-calendar .fc .fc-daygrid-day-number { margin: 3px; }
+  .acad-calendar .fc .fc-list-event td { padding-inline: 5px; }
+  .acad-calendar-controls { justify-content: space-between; width: 100%; }
+  .acad-table.acad-assignments, .acad-assignments tbody { display: block; }
+  .acad-assignments thead { display: none; }
+  .acad-assignments tr { display: flex; gap: 8px; flex-wrap: wrap; position: relative; align-items: center; }
+  .acad-assignments tr + tr { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+  .acad-assignments td { padding: 0; border: 0; }
+  .acad-assignments td.acad-title { flex: 0 0 100%; padding-right: 36px; max-width: 100%; }
+  .acad-assignments td:last-child { position: absolute; top: 0; right: 0; }
+  .acad-assignments tr + tr td:last-child { top: 14px; }
+}
