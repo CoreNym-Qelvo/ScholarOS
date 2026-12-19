@@ -40,12 +40,15 @@
 .semester-submit{border-top:1px solid var(--line);padding-top:18px;flex-wrap:wrap}
 .semester-submit button{min-height:42px;font-size:14px}
 .semester-submit .muted:hover:not(:disabled){color:var(--text)}
-.semester-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.semester-filters{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,218px);gap:10px}
+.semester-filters select{min-width:0;text-overflow:ellipsis}
 .semester-search{position:relative}
 .semester-search svg{position:absolute;top:50%;left:11px;transform:translateY(-50%);color:var(--muted)}
 .semester-search input{padding-left:35px}
 .semester-pick-list{margin-block:14px;overflow:auto;height:min(46dvh,424px);overscroll-behavior:contain;border-block:1px solid var(--line)}
 .semester-pick-list h3{position:sticky;top:0;padding:10px 8px;background:var(--surface);color:var(--lilac);font-size:13px}
+.semester-pick-list h3 span{font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.semester-more{display:flex;margin:12px auto;font-size:13px}
 .semester-option{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:9px 8px;border-radius:6px}
 .semester-option span{min-width:0;overflow-wrap:anywhere;font-size:13px}
 .semester-option small{display:block;color:var(--muted)}
@@ -65,6 +68,10 @@
   .semester-item>header{padding:10px 14px;min-height:43px}
   .semester-choose{padding-top:9px}
   .semester-choose .btn,.setup-content .semester-choose .btn{min-height:39px;font-size:13px;padding:0 11px}
+}
+@media(max-width:620px){
+  .semester-filters{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+  .semester-search{grid-column:1/-1}
 }
 @media(max-width:520px){
   .semester-intro{font-size:13px}

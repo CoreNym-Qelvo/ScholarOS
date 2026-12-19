@@ -1,4 +1,5 @@
 import { ZodError } from "zod";
+import { appName } from "@/lib/brand";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -33,7 +34,7 @@ export function errorResponse(error: unknown) {
     const path = first.path.join(".");
     return json({ error: path ? `${path}: ${first.message}` : first.message }, 422);
   }
-  console.error("OSSD request failed", error instanceof Error ? error.name : "Unknown failure");
+  console.error(`${appName} request failed`, error instanceof Error ? error.name : "Unknown failure");
   return json({ error: "Service unavailable. Check the server configuration and try again." }, 503);
 }
 

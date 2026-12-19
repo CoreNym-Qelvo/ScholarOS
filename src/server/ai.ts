@@ -5,9 +5,11 @@ import { type Message, type State } from "@/lib/model";
 import { requireUser } from "./auth";
 import { getState, writeState } from "./store";
 import { readFileBytes } from "./files";
-import { searchChunks, storeChunks } from "./chunks";
+import { searchChunks, searchDocumentEmbeddings, storeChunks, storeDocumentEmbeddings } from "./chunks";
 import { HttpError, errorResponse, readBody, validOrigin } from "./http";
 import { extractPassages, paragraphs, relevantPassages, splitPassages, type Passage } from "./extract";
+import { aiChat, aiEmbed } from "./ai-manager";
+import type { AiTaskKey } from "@/lib/ai-admin";
 import type { User } from "./config";
 
 type Query = z.output<typeof querySchema>;
@@ -94,7 +96,7 @@ const task: Record<Mode, string> = {
 
 type Context = { passages: Passage[]; image?: string; title: string };
 
-async function contextFor(user: User, state: State, query: Query, ai: AIProvider): Promise<Context> {
+async function contextFor(user: User, state: State, query: Query): Promise<Context> {
   if (query.noteId) {
     const note = state.notes.find(n => n.id === query.noteId)!;
     const parts = splitPassages(paragraphs(note.content.replace(/!\[.*?\]\(.*?\)/g, "")));
@@ -107,31 +109,48 @@ async function contextFor(user: User, state: State, query: Query, ai: AIProvider
     const image = `data:${mimeType};base64,${bytes.toString("base64")}`;
     return { title, passages: [{ source: "Image 1", text: "Attached image" }], image };
   }
-  const semantic = !!process.env.AI_EMBEDDING_MODEL && ["Document Tutor", "Explain", "General Tutor"].includes(query.mode);
-  let vector: number[] | undefined;
-  if (semantic) {
+  let semantic: { vector: number[]; model: string; dimensions: number; legacy: boolean } | undefined;
+  if (["Document Tutor", "Explain", "General Tutor"].includes(query.mode)) {
     try {
-      [vector] = await ai.embed([query.prompt.slice(0, 3000)]);
-      const matches = await searchChunks(user, id, vector, 12);
+      const embedding = await aiEmbed({ user, texts: [query.prompt.slice(0, 3000)] });
+      const vector = embedding.vectors[0];
+      const matches = embedding.legacy
+        ? await searchChunks(user, id, vector, 12)
+        : await searchDocumentEmbeddings(user, id, vector, embedding.model, embedding.dimensions, 12);
       if (matches.length) return { title, passages: matches };
-    } catch { vector = undefined; }
+      semantic = { vector, model: embedding.model, dimensions: embedding.dimensions, legacy: embedding.legacy };
+    } catch { semantic = undefined; }
   }
   const bytes = await readFileBytes(user, id);
   let parts: Passage[];
   try { parts = await extractPassages(bytes, mimeType); }
   catch { throw new HttpError(422, "This document cannot be read. Try a shorter, unencrypted file."); }
-  if (vector && parts.length) {
+  if (semantic && parts.length) {
     try {
-      const chunks = [];
+      const legacyRows: { source: string; text: string; embedding: number[] }[] = [];
+      const versions = new Map<string, { model: string; dimensions: number; rows: { source: string; text: string; embedding: number[] }[] }>();
       for (let i = 0; i < parts.length; i += 32) {
         const batch = parts.slice(i, i + 32);
-        const vectors = await ai.embed(batch.map(p => p.text));
-        chunks.push(...batch.map((p, index) => ({ ...p, embedding: vectors[index] })));
+        const embedding = await aiEmbed({ user, texts: batch.map(p => p.text) });
+        if (embedding.vectors.length !== batch.length) throw new Error("Embedding count mismatch.");
+        if (embedding.legacy) {
+          legacyRows.push(...batch.map((p, index) => ({ ...p, embedding: embedding.vectors[index] })));
+        } else {
+          const key = `${embedding.model}\u0000${embedding.dimensions}`;
+          const group = versions.get(key) ?? { model: embedding.model, dimensions: embedding.dimensions, rows: [] };
+          group.rows.push(...batch.map((p, index) => ({ ...p, embedding: embedding.vectors[index] })));
+          versions.set(key, group);
+        }
       }
-      await storeChunks(user, id, chunks);
-      const matches = await searchChunks(user, id, vector, 12);
+      if (legacyRows.length) await storeChunks(user, id, legacyRows);
+      for (const group of versions.values()) {
+        await storeDocumentEmbeddings(user, id, group.model, group.dimensions, group.rows);
+      }
+      const matches = semantic.legacy
+        ? await searchChunks(user, id, semantic.vector, 12)
+        : await searchDocumentEmbeddings(user, id, semantic.vector, semantic.model, semantic.dimensions, 12);
       if (matches.length) return { title, passages: matches };
-    } catch { /* Lexical retrieval remains available without the optional embedding service. */ }
+    } catch { /* Lexical retrieval remains available without optional semantic retrieval. */ }
   }
   return { title, passages: relevantPassages(parts, query.prompt) };
 }
@@ -244,23 +263,23 @@ export async function answer(request: Request, action: string) {
     checkAccess(state, query);
     const abort = new AbortController();
     const signal = AbortSignal.any([request.signal, abort.signal, AbortSignal.timeout(120000)]);
-    const ai = provider(signal);
-    const context = await contextFor(user, state, query, ai);
+    const context = await contextFor(user, state, query);
     if ((query.resourceId || query.noteId) && !context.passages.length) {
       throw new HttpError(422, "No readable text found. Try a text-based file or an image.");
     }
+    const task: AiTaskKey = context.image ? "vision_ocr" : action === "quiz" ? "quiz_generation" : "general_chat";
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
         const send = (event: object) => controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
         try {
           // A document response may contain unresolved references until the last chunk.
-          const answer = await ai.chat(turns(state, query, context), delta => {
-            if (!context.passages.length) send({ delta });
+          const answer = await aiChat({
+            user, task, messages: turns(state, query, context), stream: true, signal,
+            delta: delta => { if (!context.passages.length) send({ delta }); },
           });
-          const result = resultFor(query, context, answer, ai.model, state.profile.locale === "zh");
+          const result = resultFor(query, context, answer, answer.model, state.profile.locale === "zh");
           if (query.persist) await record(user, query, result);
-          else console.info("AI usage", { model: result.model, tokens: result.tokens });
           send({ result });
         } catch (e) {
           if (!abort.signal.aborted) send({ error: e instanceof HttpError ? e.message : "AI is unavailable. Try again." });

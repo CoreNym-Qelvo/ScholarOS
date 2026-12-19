@@ -1,5 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
-import { strFromU8, Unzip, UnzipInflate } from "fflate";
+import { Unzip, UnzipInflate } from "fflate";
+import { HttpError } from "./http";
+import { prepareImage, readPdf, type Ocr, type Progress } from "./ocr";
 
 export type Passage = { source: string; text: string };
 
@@ -13,13 +15,14 @@ function officeParts(bytes: Uint8Array, slides: boolean) {
   let expanded = 0;
   const zip = new Unzip((file) => {
     if (!pattern.test(file.name)) return;
+    if (parts.size > maxPassages || parts.has(file.name)) throw new HttpError(422, "Invalid or oversized Office document.");
     let xml = "";
-    const decoder = new TextDecoder();
+    const decoder = new TextDecoder("utf-8", { fatal: true });
     file.ondata = (error, data, final) => {
       if (error) throw error;
       // Bound actual decompressed bytes, including files without size headers.
       expanded += data.byteLength;
-      if (expanded > maxXmlBytes) throw new Error("Document exceeds text limit.");
+      if (expanded > maxXmlBytes) throw new HttpError(413, "Document exceeds text limit.");
       xml += decoder.decode(data, { stream: !final });
       if (final) parts.set(file.name, xml);
     };
@@ -43,9 +46,13 @@ function officeParagraphs(xml: string) {
     for (const node of nodes) {
       for (const [name, child] of Object.entries(node)) {
         if (name === "#text" && inText) value += child;
-        if (name === "br" || name === "tab") value += " ";
+        if (name === "br") value += "\n";
+        if (name === "tab") value += "\t";
         if (!Array.isArray(child)) continue;
-        if (name === "p") paragraphs.push(visit(child));
+        if (name === "p") {
+          if (paragraphs.length >= 20_000) throw new HttpError(413, "Document exceeds paragraph limit.");
+          paragraphs.push(visit(child));
+        }
         else value += visit(child, name === "t");
       }
     }
@@ -79,43 +86,85 @@ export function paragraphs(text: string) {
   return text.split(/\r?\n/).filter((line) => line.trim());
 }
 
+function appendPassage(passages: Passage[], text: string, source: string) {
+  if (!text.trim()) return;
+  if (text.includes("\0") || !text.isWellFormed()) throw new HttpError(422, "The document contains invalid text.");
+  for (let offset = 0; offset < text.length;) {
+    if (passages.length >= maxPassages) throw new HttpError(413, "Document exceeds text limit. Split it into smaller files.");
+    let end = Math.min(offset + 1200, text.length);
+    // Keep supplementary characters intact when a large paragraph spans multiple chunks.
+    if (end < text.length && /[\ud800-\udbff]/.test(text[end - 1])) end--;
+    passages.push({ source, text: text.slice(offset, end) });
+    offset = end;
+  }
+}
+
 export function splitPassages(parts: string[], kind = "Paragraph") {
   const passages: Passage[] = [];
   for (const [index, part] of parts.entries()) {
-    const content = part.replace(/\s+/g, " ").trim();
-    for (let offset = 0; offset < content.length; offset += 1200) {
-      if (passages.length >= maxPassages) throw new Error("Document exceeds text limit.");
-      passages.push({ source: `${kind} ${index + 1}`, text: content.slice(offset, offset + 1200) });
-    }
+    appendPassage(passages, part.trim(), `${kind} ${index + 1}`);
   }
   return passages;
 }
 
-export async function extractPassages(bytes: Uint8Array, mime: string): Promise<Passage[]> {
-  if (mime === "text/plain") return splitPassages(paragraphs(strFromU8(bytes)));
-  if (mime === "application/pdf") {
-    const { getDocumentProxy, extractText } = await import("unpdf");
-    const pdf = await getDocumentProxy(Uint8Array.from(bytes));
+export async function extractMaterial(
+  bytes: Uint8Array, mime: string, ocr?: Ocr, progress?: Progress,
+): Promise<{ passages: Passage[]; warnings: string[] }> {
+  const passages: Passage[] = [];
+  const warnings: string[] = [];
+  const append = (text: string, source: string) => appendPassage(passages, text, source);
+  if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new HttpError(413, "Choose a non-empty file up to 20 MB.");
+  if (mime === "text/plain" || mime === "text/markdown") {
+    let text: string;
     try {
-      if (pdf.numPages > 300) throw new Error("Document exceeds page limit.");
-      const { text } = await extractText(pdf, { mergePages: false });
-      return splitPassages(text, "Page");
-    } finally {
-      await pdf.loadingTask.destroy();
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw new HttpError(422, "Save the text as UTF-8 and upload it again.");
     }
-  }
-  if (mime.endsWith("wordprocessingml.document")) {
+    if (text.length > maxPassages * 1200) throw new HttpError(413, "Document exceeds text limit.");
+    const markdown = mime === "text/markdown";
+    let line = 0, paragraph = 0;
+    for (const [value] of text.matchAll(/[^\r\n]*(?:\r\n?|\n|$)/g)) {
+      line++;
+      if (value.trim()) append(value.replace(/[\r\n]+$/, ""), markdown ? `Line ${line}` : `Paragraph ${++paragraph}`);
+    }
+  } else if (mime === "application/pdf") {
+    await readPdf(bytes, ocr, progress, append, warnings);
+  } else if (mime === "image/png" || mime === "image/jpeg") {
+    if (!ocr) warnings.push("Image 1: OCR unavailable. Enable image recognition to extract text.");
+    else {
+      const text = await ocr(await prepareImage(bytes, mime), mime);
+      append(text, "Image 1");
+      if (!passages.length) warnings.push("Image 1: OCR found no readable text.");
+    }
+  } else if (mime.endsWith("wordprocessingml.document")) {
     const xml = officeParts(bytes, false).get("word/document.xml");
-    return xml ? splitPassages(officeParagraphs(xml)) : [];
-  }
-  if (mime.endsWith("presentationml.presentation")) {
+    if (xml) officeParagraphs(xml).forEach((text, index) => append(text, `Paragraph ${index + 1}`));
+  } else if (mime.endsWith("presentationml.presentation")) {
     const parts = officeParts(bytes, true);
-    return splitPassages(orderedSlides(parts).map(name => officeParagraphs(parts.get(name) || "").join(" ")), "Slide");
+    const slides = orderedSlides(parts);
+    if (slides.length > maxPassages) throw new HttpError(413, "Presentation exceeds slide limit.");
+    slides.forEach((name, index) => {
+      const source = `Slide ${index + 1}`;
+      const xml = parts.get(name);
+      const text = xml ? officeParagraphs(xml).join("\n") : "";
+      append(text, source);
+      if (!text.trim()) warnings.push(`${source}: no readable text.`);
+    });
+  } else {
+    warnings.push("This file format is not supported for text extraction.");
   }
-  return [];
+  if (mime !== "application/pdf") await progress?.(1, 1);
+  if (!passages.length && !warnings.length) warnings.push("The document contains no readable text.");
+  return { passages, warnings };
 }
 
-export function relevantPassages(passages: Passage[], question: string, limit = 12) {
+export async function extractPassages(bytes: Uint8Array, mime: string): Promise<Passage[]> {
+  const { passages } = await extractMaterial(bytes, mime);
+  return mime === "text/plain" ? passages.map(p => ({ ...p, text: p.text.trim() })) : passages;
+}
+
+export function relevantPassages<T extends Passage>(passages: T[], question: string, limit = 12): T[] {
   if (limit < 1) return [];
   if (passages.length <= limit) return passages;
   const terms = [...new Set(question.toLowerCase().match(/[\p{Script=Han}]|[\p{L}\d]{3,}/gu))].slice(0, 64);

@@ -2,15 +2,17 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, CalendarDays, CalendarPlus, CalendarRange, ChartNoAxesCombined, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleCheckBig, ClipboardCheck, Clock3, GraduationCap, ListChecks, Moon, Pencil, Play, Plus, Sun, Sunrise, Target, Timer } from "lucide-react";
+import { ArrowUpRight, BookOpen, BrainCircuit, CalendarDays, CalendarPlus, CalendarRange, ChartNoAxesCombined, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleCheckBig, ClipboardCheck, Clock3, GraduationCap, ListChecks, Moon, Pencil, Play, Plus, RefreshCw, Sun, Sunrise, Target, Timer } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useHub } from "@/lib/store";
+import { api, useHub } from "@/lib/store";
+import type { AssistantOverview, Concept } from "@/lib/assistant";
 import { averageGrade, credits, elapsed, gradeFor, isDone } from "@/lib/metrics";
 import { addDays, dayKey, duration, formatDate, localInput, monthGrid, today } from "@/lib/dates";
 import { Tip } from "@/components/ui";
 import { term as academicTerm } from "./academics/shared";
 import { weekSummary } from "./academics/week";
 import { Heatmap } from "./contributions";
+import { GradePilotDashboard } from "./gradepilot/dashboard-card";
 import "./dashboard.css";
 
 function Welcome(){
@@ -212,11 +214,87 @@ function Courses(){
     }):<button className="add-course" onClick={()=>open("course")}><Plus size={17}/>{t("Add your first course","添加第一门课程")}</button>}
   </section>;
 }
+function useAssistantOverview(){
+  const {user,data}=useHub();
+  const [overview,setOverview]=useState<AssistantOverview|null>(null);
+  const [error,setError]=useState("");
+  const [attempt,setAttempt]=useState(0);
+  useEffect(()=>{
+    if(!data.courses.length)return;
+    let active=true;
+    setError("");
+    // Refresh after other workspace changes too, so a quiz taken elsewhere is reflected here.
+    api<AssistantOverview>("assistant/overview",{},"POST",user.id).then(result=>{
+      if(active)setOverview(result);
+    }).catch(e=>{
+      if(active)setError(e instanceof Error?e.message:"");
+    });
+    return ()=>{active=false;};
+  },[attempt,data.courses,user.id]);
+  return {overview,error,retry:()=>setAttempt(n=>n+1)};
+}
+function AiLearning(){
+  const {data:{courses,profile},t}=useHub();
+  const {overview,error,retry}=useAssistantOverview();
+  if(!courses.length)return null;
+  const now=today(profile.timezone);
+  const find=(id:string)=>courses.find(course=>course.id===id);
+  const href=(courseId:string,tab:string)=>`/ai-learning?course=${courseId}&tab=${tab}`;
+  const statusLabel=(status:Concept["status"])=>
+    status==="Mastered"?t("Mastered","已掌握"):status==="Learning"?t("Learning","学习中"):t("Not started","未开始");
+  const due=overview?.due??[];
+  const weak=overview?.weak??[];
+  return <section className="panel ai-dash" aria-busy={!overview&&!error}>
+    <div className="between">
+      <h2 className="row"><BrainCircuit size={19}/>{t("AI learning","AI 学习")}</h2>
+      <Link className="view-link" href="/ai-learning">{t("Open","打开")}<ArrowUpRight size={15}/></Link>
+    </div>
+    {error ? <div className="actions ai-dash-error">
+      <p role="alert">{error||t("Unable to load.","加载失败。")}</p>
+      <button type="button" className="btn small" onClick={retry}><RefreshCw size={14}/>{t("Retry","重试")}</button>
+    </div> : !overview ? <p className="subtle ai-dash-note">{t("Loading learning summary…","正在加载学习概览…")}</p> : <>
+      <div className="ai-dash-stats">
+        <Link href={due[0]?href(due[0].courseId,"review"):"/ai-learning"}>
+          <small>{t("Due today","今日待复习")}</small><strong>{overview.totals.due}</strong>
+        </Link>
+        <Link href={weak[0]?href(weak[0].courseId,"review"):"/ai-learning"}>
+          <small>{t("Weak concepts","薄弱知识点")}</small><strong>{overview.totals.weak}</strong>
+        </Link>
+        <Link href={overview.lastQuiz?href(overview.lastQuiz.courseId,"quiz"):"/ai-learning"}>
+          <small>{t("Last quiz","最近测试")}</small><strong>{overview.lastQuiz?`${overview.lastQuiz.score}%`:"\u2013"}</strong>
+        </Link>
+      </div>
+      {due.length ? <div className="ai-dash-list">
+        <h3>{t("Today's review","今日复习")}</h3>
+        {due.slice(0,3).map(item=>{
+          const course=find(item.courseId);
+          const late=item.nextReview&&item.nextReview<now?Math.round((Date.parse(now)-Date.parse(item.nextReview))/86400000):0;
+          return <Link key={`${item.courseId}:${item.conceptId}`} className="ai-dash-line" href={href(item.courseId,"review")}>
+            <span>{item.title}</span>
+            <small>{course?.code&&`${course.code} · `}{late?t(`${late}d overdue`,`逾期 ${late} 天`):t("Due today","今天")}</small>
+          </Link>;
+        })}
+      </div> : <p className="ai-dash-note subtle"><CalendarDays size={15}/>{t("No reviews due today.","今日没有待复习内容。")}</p>}
+      {!!weak.length && <p className="ai-dash-note"><Target size={15}/>{t("Weak","薄弱")} · {weak.slice(0,2).map(item=>item.title).join(" · ")}</p>}
+      {!!overview.recent.length && <div className="ai-dash-recent">
+        <h3>{t("Recently studied","最近学习")}</h3>
+        <div className="ai-dash-chips">
+          {overview.recent.slice(0,4).map(item=>{
+            const course=find(item.courseId);
+            return <Link key={`${item.courseId}:${item.conceptId}`} className="ai-dash-chip" href={href(item.courseId,"tree")}>
+              <span data-status={item.status}>{statusLabel(item.status)}</span>{item.title}{course&&` · ${course.code}`}
+            </Link>;
+          })}
+        </div>
+      </div>}
+    </>}
+  </section>;
+}
 export function Dashboard(){
   return <div className="dashboard">
     <Welcome/><Overview/>
     <div className="dash-main">
-      <div className="dash-column"><Heatmap/><Tasks/><Courses/></div>
+      <div className="dash-column"><Heatmap/><Tasks/><AiLearning/><GradePilotDashboard/><Courses/></div>
       <div className="dash-column"><MiniCalendar/><Goal/></div>
     </div>
   </div>;

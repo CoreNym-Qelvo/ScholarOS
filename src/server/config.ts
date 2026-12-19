@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { AdminRole } from "@/lib/ai-admin";
 
 // Read the server's runtime environment even when the build was created on another host.
 const env = process.env;
@@ -23,4 +24,8 @@ export const dataRoot = path.resolve(process.env.OSSD_DATA_DIR || ".cache/ossd")
 export const uploadLimit = (process.env.VERCEL ? 4 : 20) * 1024 * 1024;
 export const bucket = "ossd-materials";
 
-export type User = { id: string; email: string; name: string; guest: boolean; signupLocale?: "en" | "zh" };
+export type User = {
+  id: string; email: string; name: string; guest: boolean; signupLocale?: "en" | "zh";
+  // Populated by the server access layer. It is never accepted from a client.
+  role?: AdminRole;
+};

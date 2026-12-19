@@ -160,7 +160,7 @@ function ItemDialog({ item }: { item?: Resource | Note }) {
         <span className="learn-picker">
           <span className="btn" aria-hidden="true"><FolderOpen size={16} />{t("Choose file", "选择文件")}</span>
           <span className="learn-wrap muted" aria-hidden="true">{file?.name || t("No file chosen", "尚未选择文件")}</span>
-          <input type="file" aria-label={t("File", "文件")} accept=".pdf,.docx,.pptx,.txt,image/png,image/jpeg,image/webp,image/gif" required
+          <input type="file" aria-label={t("File", "文件")} accept=".pdf,.docx,.pptx,.txt,.md,.markdown,image/png,image/jpeg,image/webp,image/gif" required
             onChange={e => {
               const selected = e.target.files?.[0];
               setFile(selected);

@@ -1,0 +1,72 @@
+.practice {
+  scroll-margin-top: calc(var(--bar) + 16px);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  container-type: inline-size;
+}
+.practice .stack > *, .practice fieldset, .practice-row > *, .practice legend { min-width: 0; max-width: 100%; }
+.practice legend { white-space: pre-wrap; }
+.practice .tabs { flex-wrap: wrap; }
+.practice .tabs button { min-width: 0; white-space: normal; }
+.practice-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.practice .learn-tools .learn-search { max-width: 420px; }
+.practice-generator { padding-block: 6px; }
+.practice-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(125px, .55fr) 110px; gap: 14px; }
+.practice-controls select { text-overflow: ellipsis; }
+.practice-checks { display: flex; flex-wrap: wrap; gap: 12px 26px; }
+.practice-checks legend { margin-bottom: 8px; }
+.practice-generator > .practice-row:last-child, .practice-paper > .practice-row:last-child {
+  border-top: 1px solid var(--line); padding-top: 16px; margin-top: 6px;
+}
+.practice-question { margin-block: 6px; }
+.practice-question legend { width: 100%; margin-bottom: 12px; }
+.practice-question small, .practice-attempt small { display: block; color: var(--muted); }
+.practice-question legend strong { display: block; font-size: 15px; margin-top: 5px; line-height: 1.55; }
+.practice-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.practice-options label {
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+}
+.practice-options label:hover { background: var(--hover); }
+.practice-options label:has(:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--mint) 9%, var(--surface));
+}
+.practice-back { color: var(--muted); display: inline-flex; align-items: center; align-self: start; gap: 6px; font-size: 13px; }
+.practice-back:hover, .practice-pass, .practice-score { color: var(--accent); }
+.practice-miss { color: var(--red); }
+.practice-score { font-size: 28px; font-variant-numeric: tabular-nums; }
+.practice-result, .practice-attempt, .practice-schedule { border-top: 1px solid var(--line); padding-block: 18px; }
+.practice-result, .practice-feedback { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.practice-result h3 { white-space: pre-wrap; line-height: 1.55; }
+.practice-feedback dl { display: grid; gap: 8px; }
+.practice-feedback dl > div { display: grid; gap: 10px; grid-template-columns: 140px minmax(0, 1fr); }
+.practice-feedback dt { color: var(--muted); font-size: 13px; }
+.practice-feedback dd, .practice-feedback blockquote { white-space: pre-wrap; }
+.practice-feedback dl > :nth-child(2) dd { color: var(--mint); }
+.practice-feedback blockquote { color: var(--muted); font-size: 13px; border-left: 2px solid var(--lilac); padding-left: 12px; }
+.practice-feedback .assistant-citation { justify-self: start; }
+.practice-attempt {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; text-align: left; width: 100%;
+}
+.practice-attempt small { margin-top: 4px; }
+.practice-attempt:hover, .practice-attempt > strong { color: var(--accent); }
+.practice-schedule > div:first-child { display: grid; gap: 5px; justify-items: start; flex: 1 1 250px; }
+@container (width < 760px) {
+  .practice-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .practice .tabs:has(button:nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@container (width < 510px) {
+  .practice .tabs { width: 100%; }
+  .practice .tabs button { flex: 1; padding: 6px; }
+  .practice .tabs svg { display: none; }
+  .practice-options, .practice-feedback dl > div { grid-template-columns: minmax(0, 1fr); }
+  .practice-feedback dl > div { gap: 2px; }
+  .practice-controls .field:nth-child(-n+2) { grid-column: 1/-1; }
+  .practice .learn-tools .learn-search, .practice .learn-tools select { width: 100%; max-width: none; flex-basis: 100%; }
+}

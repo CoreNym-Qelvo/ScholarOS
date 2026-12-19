@@ -32,6 +32,7 @@ test("local PostgreSQL registration, RLS, rollback, pgvector and file cascade", 
   const { saveRecord } = await import("../src/server/mutations");
   const { upload, readFileBytes } = await import("../src/server/files");
   const { storeChunks, searchChunks } = await import("../src/server/chunks");
+  const { documents, readLearning, saveDocument, saveLearning, allLearningRows } = await import("../src/server/learning-store");
   const user = (name: string) => ({ id: randomUUID(), email: `${randomUUID()}@example.test`, name, guest: false });
   const session = () => ({ hash: randomBytes(32).toString("hex"), expires: Date.now() + 600_000 });
   const other = user("Other");
@@ -98,11 +99,38 @@ test("local PostgreSQL registration, RLS, rollback, pgvector and file cascade", 
     assert.deepEqual(await searchChunks(owner, resource.id, vector(1), 1), [{ text: "Text", source: "Section 1" }]);
     assert.deepEqual(await searchChunks(other, resource.id, vector(1), 1), []);
 
+    const scope = { user: owner, courseId };
+    const job = randomUUID();
+    const info = { resourceId:resource.id, progress:0, count:0, warnings:[], error:"", updatedAt:"",
+      status:"extracting" as const, embedded:false };
+    await saveDocument(scope, job, info, undefined);
+    const passages = [{ source:"Paragraph 1", text:"Intro" }];
+    await saveDocument(scope, job, { ...info, count:1, status:"extracted", progress:100 }, job, { passages, concepts:[] });
+    assert.deepEqual((await documents(scope))[0].passages, []);
+    assert.deepEqual((await documents(scope, resource.id))[0].passages, passages);
+    const study = { turns:[], practice:{ active:null, reviews:[], history:[] }, marks:{} };
+    await saveLearning(scope, study);
+    const revision = (await readLearning(scope))!.revision;
+    await saveLearning(scope, study, revision);
+    const summary = await allLearningRows(owner);
+    assert.equal(summary.materials.length, 1);
+    assert.equal(summary.materials[0].info.resourceId, resource.id);
+    assert.deepEqual(summary.courses.map(row => row.courseId), [courseId]);
+    assert.deepEqual(await allLearningRows(other), { materials: [], courses: [] });
+    await assert.rejects(saveLearning(scope, study, revision), { status:409 });
+    await withOwner(other, async tx => {
+      const rows = await tx.execute(sql`select course_id from learning_courses where course_id = ${courseId}
+        union all select course_id from learning_materials where resource_id = ${resource.id}`);
+      assert.equal(rows.length, 0);
+    });
+
     await deleteLocalAccount(owner.id);
     assert.equal(await sessionUser(converted.hash), null);
     const deleted = await getState(owner);
     assert.deepEqual(deleted.courses, []);
     assert.deepEqual(deleted.resources, []);
+    assert.deepEqual(await documents(scope, "all"), []);
+    assert.equal(await readLearning(scope), undefined);
     assert.deepEqual(await searchChunks(owner, resource.id, vector(1), 1), []);
     const queued = await pg().execute(sql`select file_path from file_cleanup where file_path = ${resource.filePath}`);
     assert.equal(queued[0]?.file_path, resource.filePath);

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { BookOpen, CalendarRange, Check, CircleUserRound, GraduationCap, Languages, LibraryBig, Moon, Settings2, Sparkles, Sun, Trash2, Upload } from "lucide-react";
+import { BookOpen, CalendarRange, Check, CircleUserRound, GraduationCap, Languages, LibraryBig, Moon, Settings2, ShieldCheck, Sparkles, Sun, Trash2, Upload } from "lucide-react";
 import { Avatar } from "@/components/shell";
 import { Field, PageHeader } from "@/components/ui";
 import { api, useHub } from "@/lib/store";
@@ -84,7 +84,9 @@ export default function Settings(){
     }catch{/* Handled by workspace. */}finally{setBusy(false);}
   }
   return <div className="stack personal">
-    <PageHeader title={t("Settings","设置")}/>
+    <PageHeader title={t("Settings","设置")}>
+      {user.role==="admin" && <Link className="btn violet" href="/admin"><ShieldCheck size={16}/>{t("Admin Panel","管理后台")}</Link>}
+    </PageHeader>
     <div className="tabs settings-tabs">{tabs.map(({key,label,icon:Icon})=><button key={key} aria-pressed={tab===key} className={tab===key?"active":""} onClick={()=>selectTab(key)}><Icon size={16}/>{label}</button>)}</div>
     {tab==="semesters" ? <SemesterPlanner/> : <form className="panel stack" onSubmit={save} noValidate={tab==="academic"}>
       <h2>{tab==="academic"?t("My Academic Profile","我的学业资料"):tabs.find(item=>item.key===tab)?.label}</h2>
@@ -113,9 +115,14 @@ export default function Settings(){
         </div>
       </>}
       {tab==="ai" && <>
-        <div className="subtle">{aiAvailable?t("AI service configured for this workspace.","工作区已配置 AI 服务。"):t("AI provider not configured on this server.","服务器尚未配置 AI 服务。")}</div>
-        <label className="row"><input type="checkbox" checked={draft.aiEnabled} onChange={e=>change({aiEnabled:e.target.checked,aiDocuments:e.target.checked&&draft.aiDocuments})}/>{t("Allow questions to be sent to the AI provider","允许向 AI 服务商发送问题")}</label>
+        <div className="subtle">{aiAvailable?t("AI service available for this workspace.","工作区可使用 AI 服务。"):t("AI service is not currently available for this workspace.","当前工作区无法使用 AI 服务。")}</div>
+        {!aiAvailable && <p className="muted">{t(
+          "The AI service is configured by an administrator in Admin Panel → AI Management. You can still enable your own AI consent below; you will be notified when a model is available.",
+          "AI 服务由管理员在“管理后台 → AI 管理”中配置。你仍可在下方开启自己的 AI 授权；模型可用后会正常生效。"
+        )}</p>}
+        <label className="row"><input type="checkbox" checked={draft.aiEnabled} onChange={e=>change({aiEnabled:e.target.checked,aiDocuments:e.target.checked&&draft.aiDocuments,aiGrades:e.target.checked&&draft.aiGrades})}/>{t("Allow questions to be sent to the AI provider","允许向 AI 服务商发送问题")}</label>
         <label className="row"><input type="checkbox" checked={draft.aiDocuments} disabled={!draft.aiEnabled} onChange={e=>change({aiDocuments:e.target.checked})}/>{t("Share selected study materials and notes with the AI provider","与 AI 服务商共享选定的资料和笔记")}</label>
+        <label className="row"><input type="checkbox" checked={draft.aiGrades} disabled={!draft.aiEnabled} onChange={e=>change({aiGrades:e.target.checked})}/>{t("Allow AI to read my GradePilot grades, goals and assessment history","允许 AI 读取我的 GradePilot 成绩、目标与考核记录")}</label>
         <Field label={t("Explanation language","讲解语言")}><select value={draft.aiLanguage} onChange={e=>change({aiLanguage:e.target.value as Profile["aiLanguage"]})}>
           {profileSchema.shape.aiLanguage.unwrap().options.map((v,i)=><option value={v} key={v}>{t(v,["标准英语","基础英语","中文讲解"][i])}</option>)}</select></Field>
       </>}

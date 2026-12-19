@@ -40,6 +40,29 @@ const errorMessages: Record<string, string> = {
   "A course can only count toward one credit group.": "一门课程只能计入一个学分组。",
   "Requirement already recorded.": "这项毕业要求已有记录。",
   "Total assessment weight would exceed 100%.": "评分项目总权重不能超过 100%。",
+  "Check the assessment details.": "请检查考核信息后重试。",
+  "Check the goal details.": "请检查目标信息后重试。",
+  "Check the selected sync items.": "请检查所选的同步项目。",
+  "Choose an assessment to delete.": "请选择要删除的考核。",
+  "Choose a goal to delete.": "请选择要删除的目标。",
+  "Choose a report to open.": "请选择要打开的报告。",
+  "An assessment cannot be moved to another course.": "考核不能移动到其他课程。",
+  "One or more target courses are not available.": "部分目标课程已不可用。",
+  "Sync data changed. Refresh and retry.": "同步数据已变化，请刷新后重试。",
+  "Select at least one item to sync.": "请至少选择一项要同步的内容。",
+  "Some selected sync items can no longer be created. Refresh and retry.": "部分所选内容已无法新建，请刷新后重试。",
+  "Some selected sync items can no longer be updated. Refresh and retry.": "部分所选内容已无法更新，请刷新后重试。",
+  "The selection would create duplicate assessments. Keep only one matching item.": "所选内容会造成重复考核，请只保留一项匹配内容。",
+  "An item cannot be both created and updated.": "同一项目不能同时新建和更新。",
+  "Add at least one graded assessment before generating an AI report.": "请至少录入一项已评分的考核后再生成 AI 报告。",
+  "Enable AI in Settings to use GradePilot AI analysis.": "请先在设置中启用 AI，才能使用 GradePilot 分析。",
+  "Enable GradePilot AI grade analysis in Settings → AI.": "请在 设置 → AI 中允许 AI 读取 GradePilot 成绩。",
+  "The AI service failed. Check the model and connection, then retry.": "AI 请求失败，请检查模型配置和网络后重试。",
+  "The model returned an incomplete or invalid result. Retry or select less material.": "模型返回的内容不完整或格式无效，请重试。",
+  "AI response could not be verified against your grade snapshot.": "AI 返回的内容无法与成绩快照核对，报告未保存，请重试。",
+  "Configure an AI provider in Admin Panel → AI Management.": "请在管理后台 → AI 管理中配置服务商。",
+  "Document sharing was turned off. Enable it in Settings to include Quiz Center and AI Learning data.": "文档共享已关闭。请在设置中重新开启，以包含 Quiz Center 和 AI Learning 数据。",
+  "The AI response cited records that are not in your grade snapshot. The report was not saved. Please retry.": "AI 引用了成绩快照中不存在的记录，报告未保存，请重试。",
   "Start a new conversation to switch courses.": "切换课程前请新建对话。",
   "Study duration must be at least one second.": "学习时长至少为 1 秒。",
   "Please confirm sessions longer than 8 hours.": "请确认超过 8 小时的学习记录。",
@@ -49,7 +72,9 @@ const errorMessages: Record<string, string> = {
   "A study session is already in progress.": "已有学习计时正在进行。",
   "Session already completed.": "这次学习计时已结束。",
   "Request is too large.": "内容过大，请缩减后重试。",
-  "Unsupported file. Choose a valid PDF, DOCX, PPTX, UTF-8 TXT, PNG, JPEG, GIF or WebP.": "请选择有效的 PDF、DOCX、PPTX、UTF-8 TXT、PNG、JPEG、GIF 或 WebP 文件。",
+  "Unsupported file. Choose PDF, DOCX, PPTX, UTF-8 TXT or Markdown, PNG, JPEG, GIF or WebP.": "请选择有效的 PDF、DOCX、PPTX、UTF-8 TXT 或 Markdown、PNG、JPEG、GIF 或 WebP 文件。",
+  "Choose a filename without path separators or control characters.": "文件名不能包含路径分隔符或控制字符。",
+  "Learning data changed. Refresh and retry.": "学习记录已在其他页面更新，请刷新后重试。",
   "Unable to upload to private storage.": "无法上传到私有存储，请重试。",
   "Unable to delete the file. Please retry.": "文件删除失败，请重试。",
   "Invalid file upload.": "文件上传无效，请重新选择。",
@@ -63,5 +88,6 @@ export function requestError(message: string, status?: number) {
   const size = message.match(/^Upload a non-empty file under ([\d.]+) MB\.$/);
   if (size) return new Error(`请上传小于 ${size[1]} MB 的非空文件。`);
   if (Object.hasOwn(errorMessages, message)) return new Error(errorMessages[message]);
+  if (/\p{Script=Han}/u.test(message)) return new Error(message);
   return new Error(status === 422 ? "请检查填写的内容后重试。" : "操作失败，请稍后重试。");
 }

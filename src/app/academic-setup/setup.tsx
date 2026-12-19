@@ -6,7 +6,9 @@ import { Brand } from "@/components/brand";
 import { LanguageSwitch } from "@/components/ui";
 import { AcademicFields } from "@/features/academic-profile";
 import { SemesterPlanner } from "@/features/semester-planner";
+import { pageTitle } from "@/lib/brand";
 import { profileSchema, type Profile } from "@/lib/model";
+import { setupTitle } from "@/lib/navigation";
 import { useHub } from "@/lib/store";
 import "../login/auth.css";
 import "./setup.css";
@@ -18,9 +20,9 @@ export default function AcademicSetup() {
   const [showErrors, setShowErrors] = useState(false);
   const draft = { ...profile, ...changes };
   const planning = profile.semesterSetupStarted || pending === "plan";
-  const title = planning ? t("Four-semester plan", "四学期规划") : t("Academic Setup", "学业设置");
+  const title = setupTitle(planning, profile.locale);
   const Icon = planning ? CalendarRange : GraduationCap;
-  useEffect(() => { document.title = `${title} | OSSD Hub`; }, [title]);
+  useEffect(() => { document.title = pageTitle(title); }, [title]);
   useEffect(() => { window.scrollTo(0, 0); }, [planning]);
   useEffect(() => {
     if (!profile.academicSetupPending && !pending) location.replace("/dashboard");

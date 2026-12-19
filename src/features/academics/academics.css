@@ -83,6 +83,7 @@
 }
 .acad-stat strong { font-size: 26px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .acad-stat span { display: flex; align-items: center; gap: 8px; }
+.acad-stat .acad-stat-hint { font-size: 12px; font-weight: 500; line-height: 1.35; opacity: .76; }
 [data-theme=light] .acad-stat { background: color-mix(in srgb, var(--tone) 30%, white); }
 .acad-tag {
   display: inline-flex;

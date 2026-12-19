@@ -81,6 +81,31 @@
 .course-line:hover,.task-text>a:hover,.task-text>button:hover,.picked-event:hover{color:var(--lilac)}
 .add-course{margin-top:18px;border:1px dashed var(--line);width:100%;padding:18px;justify-content:center;border-radius:6px;font-size:13px}
 .add-course:hover{border-color:var(--lilac)}
+.ai-dash h2 svg{color:var(--lilac)}
+.ai-dash .view-link{font-size:12.5px;color:var(--muted);gap:4px;display:inline-flex;align-items:center}
+.ai-dash .view-link:hover{color:var(--lilac)}
+.ai-dash-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:15px}
+.ai-dash-stats a{display:flex;flex-direction:column;gap:4px;min-width:0;padding:9px 11px;border-radius:7px;background:var(--hover)}
+.ai-dash-stats a:hover{outline:1px solid var(--lilac)}
+.ai-dash-stats small{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
+.ai-dash-stats strong{font-size:20px;line-height:1.1}
+.ai-dash-stats a:last-child strong{color:var(--accent)}
+.ai-dash-list,.ai-dash-recent{margin-top:14px;padding-top:11px;border-top:1px solid var(--line)}
+.ai-dash h3{margin-bottom:5px;font-size:12.5px;font-weight:560;color:var(--muted)}
+.ai-dash-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-radius:4px;font-size:13px;font-weight:500}
+.ai-dash-line:hover{color:var(--lilac)}
+.ai-dash-line span{min-width:0;overflow-wrap:anywhere}
+.ai-dash-line small{flex-shrink:0;text-align:right;color:var(--muted)}
+.ai-dash-note{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:12.5px;overflow-wrap:anywhere}
+.ai-dash-note svg{color:var(--muted)}
+.ai-dash-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ai-dash-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:4px 7px;border:1px solid var(--line);border-radius:5px;font-size:12px;overflow-wrap:anywhere}
+.ai-dash-chip:hover{border-color:var(--lilac);color:var(--lilac)}
+.ai-dash-chip span{flex-shrink:0;font-size:10.5px;font-weight:600;color:var(--soft)}
+.ai-dash-chip span[data-status=Mastered]{color:var(--mint)}
+.ai-dash-chip span[data-status=Learning]{color:var(--lilac)}
+.ai-dash > .actions{margin-top:10px}
+.ai-dash-error p{color:var(--red);font-size:13px}
 @media(max-width:1260px){
   .dashboard .panel{padding:17px}
   .overview{gap:12px}
@@ -102,7 +127,7 @@
 @media(max-width:890px){
   .dash-main{grid-template-columns:minmax(0,1fr)}
   .dash-column{display:contents}
-  .heat{order:1}.goal{order:2}.task-panel{order:3}.mini-calendar{order:4}.course-overview{order:5}
+  .heat{order:1}.goal{order:2}.task-panel{order:3}.mini-calendar{order:4}.ai-dash{order:5}.course-overview{order:6}
 }
 @media(max-width:760px){
   .overview{grid-template-columns:repeat(2,minmax(0,1fr))}

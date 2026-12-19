@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, Check, Plus, Trash2 } from "lucide-react";
 import { Empty, Field, Modal } from "@/components/ui";
+import { catalogByCode, courseCatalog, coursePathway, courseSubjects, matchesCourse } from "@/lib/course-catalog";
 import { addDays, localInput, today, toUTC } from "@/lib/dates";
-import { assignmentStatuses, assignmentTypes, courseColors as colors, courseStatuses, eventTypes, gradeLevels, schemas, type State } from "@/lib/model";
+import { assignmentStatuses, assignmentTypes, codeKey, courseColors as colors, courseStatuses, eventTypes, gradeLevels, schemas, type State } from "@/lib/model";
 import { useHub } from "@/lib/store";
 import { courseDefaults } from "./course-defaults";
 import { options, percent } from "./shared";
@@ -50,10 +51,30 @@ function defaults(data: State, kind: Kind, id?: string, courseId?: string, date?
   return values;
 }
 
-function CourseFields({ form, template }: { form: Form; template: boolean }) {
+function CourseFields({ form, template, autofill }: { form: Form; template: boolean; autofill: boolean }) {
   const { t, data } = useHub();
   const { register, watch, setValue } = form;
-  const current = watch("color");
+  const [current, code] = watch(["color", "code"]);
+  const query = codeKey(code || "");
+  const suggestions = useMemo(() => {
+    if (!query) return courseCatalog.slice(0, 30);
+    return courseCatalog.filter(c => matchesCourse(c, query))
+      .sort((a,b) => Number(b.code.startsWith(query)) - Number(a.code.startsWith(query))).slice(0, 30);
+  }, [query]);
+  const initial = useRef<Fields>({name:"", subject:"", gradeLevel:data.profile.currentGrade, credits:"1"});
+  const previous = useRef(initial.current);
+  function fillCourse(value: string) {
+    if (!autofill) return;
+    const entry = catalogByCode.get(codeKey(value));
+    const next = entry ? {
+      name:entry.name, subject:entry.subject, gradeLevel:entry.gradeLevel, credits:String(entry.credits),
+    } : initial.current;
+    for (const key of ["name", "subject", "gradeLevel", "credits"] as const) {
+      const old = form.getValues(key) || "";
+      if (old === previous.current[key] && old !== next[key]) setValue(key, next[key]);
+    }
+    previous.current = next;
+  }
   const schools = new Map<string, string>();
   for (const item of [...data.courses,...data.courseTemplates]) {
     if (item.school && (!schools.has(item.school) || item.schoolWebsite)) schools.set(item.school,item.schoolWebsite || "");
@@ -61,21 +82,20 @@ function CourseFields({ form, template }: { form: Form; template: boolean }) {
   if (data.profile.schoolName) schools.set(data.profile.schoolName,data.profile.schoolWebsite);
   const previousSchool = useRef(form.getValues("school"));
   const initialWebsite = useRef(form.getValues("schoolWebsite"));
-  const subjects = ["English", "Mathematics", "Science", "Computer Science", "Business", "Technology",
-    "Arts", "Social Science", "French", "History", "Geography", "Physical Education", "Career Studies", "Civics", "Other"];
   return <>
     <Field label={t("Course code", "课程代码")}>
-      <input {...register("code")} list="acad-codes" autoFocus required maxLength={24} placeholder="ENG4U" />
-      <datalist id="acad-codes">{["ENG3U","ENG4U","MHF4U","MCV4U","ICS3U","ICS4U"].map(code => <option key={code}>{code}</option>)}</datalist>
+      <input {...register("code",{onChange:e=>fillCourse(e.target.value)})} list="acad-codes" autoFocus required maxLength={24} placeholder="ENG4U" />
+      <datalist id="acad-codes">{suggestions.map(c => <option key={c.code} value={c.code}
+        label={`${t(c.name, `${c.keywords.split(" ")[0]} · ${c.name}`)} · ${t(...coursePathway(c.code))}`}/>)}</datalist>
     </Field>
     <Field label={t("Course name", "课程名称")}><input {...register("name")} required maxLength={180} /></Field>
     <Field label={t("Subject", "学科")}>
-      <select {...register("subject")}><option value="">{t("Select subject", "选择学科")}</option>{options(t, subjects)}</select>
+      <select {...register("subject")}><option value="">{t("Select subject", "选择学科")}</option>{options(t, [...courseSubjects,"Other"])}</select>
     </Field>
     <Field label={t("Grade level", "年级")}>
       <select {...register("gradeLevel")}><option value="">{t("Unspecified", "未指定")}</option>
         {gradeLevels.map(n => <option key={n} value={n}>{t(`Grade ${n}`, `${n} 年级`)}</option>)}
-        <option value="Other">{t("Other", "其他")}</option>
+        {options(t,["By level","Other"])}
       </select>
     </Field>
     <Field label={t("School", "学校")}>
@@ -166,7 +186,7 @@ function AssessmentFields({ form, assignment }: { form: Form; assignment: boolea
         </select>
       </Field>
       <Field label={t("Upload file", "上传文件")}>
-        <input name="attachment" type="file" accept=".pdf,.docx,.pptx,.txt,.jpg,.jpeg,.png,.webp"/>
+        <input name="attachment" type="file" accept=".pdf,.docx,.pptx,.txt,.md,.markdown,.jpg,.jpeg,.png,.webp"/>
       </Field>
     </>}
   </>;
@@ -306,7 +326,7 @@ function AcademicForm({ kind, id, date, courseId, templateId }: {
       <button className="btn primary" onClick={() => open("course")}><Plus size={16}/>{t("Add course","添加课程")}</button>
     </Empty> : <form className="acad-form stack" onSubmit={form.handleSubmit(onSave)} ref={formRef}>
       <div className="form-grid">
-        {kind === "course" || kind === "courseTemplate" ? <CourseFields form={form} template={kind === "courseTemplate"}/> : <>
+        {kind === "course" || kind === "courseTemplate" ? <CourseFields form={form} template={kind === "courseTemplate"} autofill={!id && !templateId}/> : <>
           <Field label={kind === "grade" ? t("Assessment name", "项目名称") : t("Title", "标题")}>
             <input {...form.register("title")} autoFocus required maxLength={180} />
           </Field>

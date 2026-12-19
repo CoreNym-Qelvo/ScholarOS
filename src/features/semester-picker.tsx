@@ -1,12 +1,15 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, BookPlus, Check, Search } from "lucide-react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, BookPlus, Check, ChevronDown, Search } from "lucide-react";
 import { Field, Modal } from "@/components/ui";
+import { catalogByCode, coursePathway, courseSubjects, matchesCourse } from "@/lib/course-catalog";
 import { codeKey, gradeLevels, semesterCourse } from "@/lib/model";
 import { useHub } from "@/lib/store";
-import { term } from "./academics/shared";
+import { options, term } from "./academics/shared";
 import { choiceDetails, choiceId, courseOptions, creditSum, type Choice, type Option, type SemesterDraft } from "./semester-options";
+
+const pageSize = 60;
 
 export function SemesterPicker({ semester, draft, onClose, onApply }: {
   semester: number;
@@ -19,10 +22,12 @@ export function SemesterPicker({ semester, draft, onClose, onApply }: {
   const [selection, setSelection] = useState(current.courses);
   const [search, setSearch] = useState("");
   const [grade, setGrade] = useState("");
+  const [subject, setSubject] = useState("");
+  const [limit, setLimit] = useState(pageSize);
   const [custom, setCustom] = useState(false);
   const [error, setError] = useState("");
   const list = useRef<HTMLDivElement>(null);
-  const { mine, templates, common } = courseOptions(data, selection);
+  const { mine, templates, common } = useMemo(() => courseOptions(data, selection), [data, selection]);
   const otherTerms = new Map<string, number>();
   draft.forEach(({ courses }, i) => {
     if (i !== semester) for (const choice of courses) {
@@ -38,13 +43,23 @@ export function SemesterPicker({ semester, draft, onClose, onApply }: {
     return course.credits;
   }));
   const query = codeKey(search);
-  const matches = (c: Option) => (!grade || c.gradeLevel === grade) && (!query ||
-    codeKey([c.code,c.name,c.subject,c.school,c.keywords].filter(Boolean).join(" ")).includes(query));
+  const matches = (c: Option) => {
+    const entry = catalogByCode.get(codeKey(c.code));
+    return (!grade || (c.gradeLevel || entry?.gradeLevel) === grade) &&
+      (!subject || (c.subject || entry?.subject) === subject) && matchesCourse(c,query);
+  };
+  const results = common.filter(matches);
+  const visible = results.filter((c, i) => i < limit || selected.has(codeKey(c.code)));
   const groups = [
     { title:t("My courses","我的课程"), rows:mine.filter(matches) },
     { title:t("School templates","学校课程模板"), rows:templates.filter(matches) },
-    { title:t("OSSD courses","OSSD 常见课程"), rows:common.filter(matches) },
+    { title:t("OSSD courses","OSSD 课程"), rows:visible, total:results.length },
   ].filter(group => group.rows.length);
+
+  function resetList() {
+    setLimit(pageSize);
+    list.current?.scrollTo(0,0);
+  }
 
   function addCustom(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,11 +80,11 @@ export function SemesterPicker({ semester, draft, onClose, onApply }: {
   }
 
   const number = semester + 1;
-  return <Modal title={custom ? t(`New course · Semester ${number}`,`新增课程 · 第 ${number} 学期`) :
-    t(`Choose courses · Semester ${number}`,`选择课程 · 第 ${number} 学期`)} onClose={onClose} wide={!custom}>
+  return <Modal title={custom ? t(`New course · Semester\u00a0${number}`,`新增课程 · 第 ${number} 学期`) :
+    t(`Choose courses · Semester\u00a0${number}`,`选择课程 · 第 ${number} 学期`)} onClose={onClose} wide={!custom}>
     {custom ? <form className="stack semester-custom" onSubmit={addCustom} noValidate>
       <Field label={t("Course code","课程代码")}>
-        <input name="code" autoFocus required maxLength={24} defaultValue={/^[a-z]{3}\d[a-z]\w*$/i.test(query) ? query : ""}/>
+        <input name="code" autoFocus required maxLength={24} defaultValue={catalogByCode.has(query) || /^[A-Z]{3}\d[A-Z]\w*$/.test(query) ? query : ""}/>
       </Field>
       <Field label={t("Course name","课程名称")}><input name="name" required maxLength={180}/></Field>
       <div className="form-grid">
@@ -80,6 +95,7 @@ export function SemesterPicker({ semester, draft, onClose, onApply }: {
           <select name="gradeLevel" defaultValue={grade || data.profile.currentGrade}>
             <option value="">{t("Unspecified","未指定")}</option>
             {gradeLevels.map(g => <option key={g} value={g}>{t(`Grade ${g}`,`${g} 年级`)}</option>)}
+            {options(t,["By level"])}
           </select>
         </Field>
       </div>
@@ -95,18 +111,24 @@ export function SemesterPicker({ semester, draft, onClose, onApply }: {
         <div className="semester-search">
           <Search size={16}/>
           <input type="search" aria-label={t("Search courses","搜索课程")} placeholder={t("Course code or name","课程代码或名称")}
-            value={search} onChange={event=>{setSearch(event.target.value);list.current?.scrollTo(0,0);}}/>
+            value={search} onChange={event=>{setSearch(event.target.value);resetList();}}/>
         </div>
         <select aria-label={t("Filter by grade","按年级筛选")} value={grade}
-          onChange={event=>{setGrade(event.target.value);list.current?.scrollTo(0,0);}}>
+          onChange={event=>{setGrade(event.target.value);resetList();}}>
           <option value="">{t("All grades","全部年级")}</option>
           {gradeLevels.map(g => <option key={g} value={g}>{t(`Grade ${g}`,`${g} 年级`)}</option>)}
+          {options(t,["By level"])}
+        </select>
+        <select aria-label={t("Filter by subject","按学科筛选")} value={subject}
+          onChange={event=>{setSubject(event.target.value);resetList();}}>
+          <option value="">{t("All subjects","全部学科")}</option>
+          {options(t,courseSubjects)}
         </select>
       </div>
       <div className="semester-pick-list" ref={list}>
         {!groups.length && <p className="blank-state muted">{t("No matching courses","没有符合条件的课程")}</p>}
-        {groups.map(({title,rows})=><section key={title}>
-          <h3>{title}</h3>
+        {groups.map(({title,rows,total})=><section key={title}>
+          <h3 className="between">{title}<span>{total ?? rows.length}</span></h3>
           {rows.map(c => {
             const code = codeKey(c.code);
             const id = choiceId(c.choice);
@@ -115,6 +137,7 @@ export function SemesterPicker({ semester, draft, onClose, onApply }: {
             const blocked = !!other || (!checked && selected.has(code));
             const meta = [
               c.gradeLevel && (gradeLevels.some(g => g === c.gradeLevel) ? t(`Grade ${c.gradeLevel}`,`${c.gradeLevel} 年级`) : term(t,c.gradeLevel)),
+              catalogByCode.has(code) && t(...coursePathway(code)),
               c.school, c.status && term(t,c.status),
             ].filter(Boolean).join(" · ");
             return <label className="semester-option" key={id} data-checked={checked} data-disabled={blocked}>
@@ -126,6 +149,10 @@ export function SemesterPicker({ semester, draft, onClose, onApply }: {
                 t(`${c.credits} ${c.credits===1 ? "credit" : "credits"}`,`${c.credits} 学分`)}</small>
             </label>;
           })}
+          {total !== undefined && total > rows.length && <button type="button" className="btn semester-more"
+            onClick={()=>setLimit(n=>n+pageSize)}>
+            <ChevronDown size={16}/>{t("Show more courses","显示更多课程")}
+          </button>}
         </section>)}
       </div>
       <div className="between semester-pick-actions">

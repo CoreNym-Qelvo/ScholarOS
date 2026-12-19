@@ -6,7 +6,8 @@ import { requestLocale } from "@/app/language";
 type Props={params:Promise<{path:string[]}>};
 export async function generateMetadata({params}:Props) {
   const {path}=await params;
-  return {title:navItems.find(i=>i.key===path[0])?.[await requestLocale()] || "OSSD Hub"};
+  const page=navItems.find(i=>i.key===path[0]);
+  return page ? {title:page[await requestLocale()]} : {};
 }
 export default async function Page({params}:Props){
   const {path}=await params;

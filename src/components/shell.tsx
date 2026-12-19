@@ -4,8 +4,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, BookOpen, CalendarDays, ClipboardCheck, GraduationCap, Timer, CalendarRange, FolderOpen, Sparkles, NotebookPen, Languages, ChartColumn, Settings2, Grid2X2, PanelLeft, Search, Bell, X, Menu, BookMarked, ChevronDown, LogOut, CheckCheck, Sun, Moon, UserRound, CircleUserRound, ArrowUpRight } from "lucide-react";
+import { LayoutDashboard, BookOpen, CalendarDays, ClipboardCheck, GraduationCap, Timer, CalendarRange, FolderOpen, BrainCircuit, Sparkles, NotebookPen, Languages, ChartColumn, Settings2, Grid2X2, PanelLeft, Search, Bell, X, Menu, BookMarked, ChevronDown, LogOut, CheckCheck, Sun, Moon, UserRound, CircleUserRound, ArrowUpRight, Target } from "lucide-react";
 import { api, useHub } from "@/lib/store";
+import { pageTitle } from "@/lib/brand";
 import { navItems } from "@/lib/navigation";
 import { addDays, clock, dayKey, formatDate, today } from "@/lib/dates";
 import { isDone, elapsed } from "@/lib/metrics";
@@ -14,7 +15,7 @@ import { Brand } from "./brand";
 
 const AcademicDialogs=dynamic(()=>import("@/features/academics/dialogs").then(m=>m.AcademicDialogs));
 const LearningDialogs=dynamic(()=>import("@/features/learning").then(m=>m.LearningDialogs));
-const icons=[LayoutDashboard,BookOpen,ClipboardCheck,CalendarDays,BookMarked,Timer,CalendarRange,FolderOpen,Sparkles,NotebookPen,Languages,Grid2X2,GraduationCap,ChartColumn,Settings2];
+const icons=[LayoutDashboard,BookOpen,ClipboardCheck,CalendarDays,BookMarked,Target,Timer,CalendarRange,FolderOpen,BrainCircuit,Sparkles,NotebookPen,Languages,Grid2X2,GraduationCap,ChartColumn,Settings2];
 
 export function Avatar(){
   const {data:{profile},user}=useHub();
@@ -23,7 +24,7 @@ export function Avatar(){
 function Sidebar({hide}:{hide:()=>void}){
   const path=usePathname();
   const {t,data}=useHub();
-  const groups:Record<number,string>={1:t("Academics","学业"),5:t("Learning","学习"),11:t("Progress","进展")};
+  const groups:Record<string,string>={courses:t("Academics","学业"),study:t("Learning","学习"),contributions:t("Progress","进展")};
   const active=data.sessions.find(s=>s.status!=="Completed");
   const [,tick]=useState(0);
   useEffect(()=>{
@@ -37,7 +38,7 @@ function Sidebar({hide}:{hide:()=>void}){
       {navItems.map(({key,en,zh},i)=>{
         const Icon=icons[i];
         return <div key={key} className={`nav-${key}`}>
-          {groups[i] && <h4>{groups[i]}</h4>}
+          {groups[key] && <h4>{groups[key]}</h4>}
           <Link href={`/${key}`} prefetch={false} title={t(en,zh)} aria-current={path.split("/")[1]===key?"page":undefined} onClick={hide}>
             <Icon size={18}/><span>{t(en,zh)}</span>
             {key==="study" && active && <em className="live-time" suppressHydrationWarning>{clock(elapsed(active))}</em>}
@@ -84,7 +85,7 @@ export function Shell({children}:{children:ReactNode}){
   const key=(id:string)=>`${id}:${now}`;
   const unread=reminders.filter(a=>!p.readNotifications.includes(key(a.id)));
   const toggle=()=>update({theme:p.theme==="dark"?"light":"dark"}).catch(()=>{});
-  useEffect(()=>{document.title=`${page[p.locale]} | OSSD Hub`;},[page,p.locale]);
+  useEffect(()=>{document.title=pageTitle(page[p.locale]);},[page,p.locale]);
   useEffect(()=>{
     setReady(true);
     const updateDay=()=>setNow(today(p.timezone));

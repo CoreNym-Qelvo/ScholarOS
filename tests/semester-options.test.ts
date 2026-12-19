@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { courseCatalog } from "../src/lib/course-catalog";
+import { catalogByCode, courseCatalog, coursePathway, courseSubjects, matchesCourse } from "../src/lib/course-catalog";
 import { codeKey, emptyState, gradeLevels, schemas, semesterCourse } from "../src/lib/model";
 import {
   choiceDetails, choiceId, courseOptions, creditSum, draftSchema, planDraft, type Choice,
@@ -12,20 +12,47 @@ const stamps = () => ({ id: randomUUID(), createdAt: "", updatedAt: "" });
 test("catalog courses are unique, searchable in Chinese and valid for their grade", () => {
   const codes = new Set<string>();
   for (const course of courseCatalog) {
-    assert.match(course.code, /^[A-Z]{3}[1-4][A-Z]$/);
-    assert.equal(course.gradeLevel, String(Number(course.code[3]) + 8), course.code);
+    assert.match(course.code, /^[A-Z]{3}[1-4A-E][CDELMOPUW1-8]$/);
+    if (course.gradeLevel === "By level") {
+      assert.match(course.code, /^(ESL|ELD|EAN|FFA|FFP|L[A-Z]{2})[A-E]/, course.code);
+    } else {
+      assert.equal(course.gradeLevel, String(Number(course.code[3]) + 8), course.code);
+    }
     assert.ok(!codes.has(codeKey(course.code)), course.code);
     codes.add(codeKey(course.code));
     assert.match(course.keywords, /\p{Script=Han}/u, course.code);
-    assert.ok(course.credits > 0 && course.subject.trim(), course.code);
+    assert.ok(course.credits > 0 && courseSubjects.includes(course.subject), course.code);
     assert.ok(semesterCourse.safeParse({ kind: "new", ...course }).success, course.code);
   }
   for (const grade of gradeLevels) {
     const courses = courseCatalog.filter(c => c.gradeLevel === grade);
-    assert.ok(new Set(courses.map(c => c.subject)).size > 1, grade);
+    assert.ok(new Set(courses.map(c => c.subject)).size >= 10, grade);
   }
-  for (const code of ["ENG4U", "MHF4U", "ICS4U", "MCV4U"]) assert.ok(codes.has(code), code);
-  for (const code of ["CHV2O", "GLC2O"]) assert.equal(courseCatalog.find(c => c.code === code)?.credits, 0.5);
+  assert.ok(codes.size >= 1400);
+  for (const code of ["ENG4U", "MHF4U", "ICS4U", "MCV4U", "MAT1L", "ENG2P", "SBI3C", "MEL4E", "NBE3C",
+    "CHG38", "DCO3O", "OLC4O", "FIF4U", "PSK4U", "HFA4U", "SES4U", "BAT4M", "IDC4U", "TER4M", "AWQ2O", "LKBDU"]) {
+    assert.ok(codes.has(code), code);
+  }
+  assert.deepEqual(courseCatalog.filter(c=>c.credits===0.5).map(c=>c.code), ["CHV2O", "GLC2O"]);
+  for (const code of ["KALAN", "QAP99", "QEV1W", "LKBBH", "DEL3O"]) assert.ok(!codes.has(code), code);
+  assert.equal(coursePathway("ICS2O")[0], "Former code");
+  assert.equal(coursePathway("SBI3C")[0], "College");
+});
+
+test("search reaches specialized subjects and language levels without confusing ESL and ELD", () => {
+  const {common} = courseOptions(emptyState(), []);
+  const results = (query: string) => common.filter(c => matchesCourse(c,codeKey(query))).map(c => c.code);
+  for (const prefix of ["ESL", "ELD"]) {
+    const codes = [..."ABCDE"].map(level=>`${prefix}${level}O`);
+    assert.deepEqual(results(prefix), codes);
+    for (const code of codes) assert.equal(catalogByCode.get(code)?.gradeLevel, "By level");
+  }
+  for (const [query, code] of [["esl do", "ESLDO"], ["英语读写", "ELDEO"], ["机器人", "TER4M"], ["会计", "BAT4M"],
+    ["kinEsIoLogy", "PSK4U"], ["简体中文", "LKBDU"], ["粤语", "LKCDU"], ["摄影", "AWQ4M"], ["天文", "SAT33"]]) {
+    assert.ok(results(query).includes(code), query);
+  }
+  assert.equal(common[0].code, "ENL1W");
+  assert.equal(common.find(c=>c.code==="ESLDO")?.choice.kind,"new");
 });
 
 test("existing courses take precedence over matching templates and catalog entries across code formats", () => {

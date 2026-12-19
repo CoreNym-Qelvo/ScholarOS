@@ -8,13 +8,14 @@ if (action === "auto" &&
   process.exit(0);
 }
 if (process.platform !== "win32" || !process.env.LOCALAPPDATA) {
-  throw new Error("The managed OSSD Hub database requires Windows.");
+  throw new Error("The managed ScholarOS database requires Windows.");
 }
+// Keep the original installation path and database name for existing workspaces.
 const root = join(process.env.LOCALAPPDATA, "OSSDHub", "PostgreSQL");
 const bin = join(root, "pgsql", "bin");
 const data = join(root, "data");
 const target = ["-h", "127.0.0.1", "-p", "5432", "-d", "ossd_hub"];
-if (!existsSync(join(data, "PG_VERSION"))) throw new Error("OSSD Hub PostgreSQL is not initialized.");
+if (!existsSync(join(data, "PG_VERSION"))) throw new Error("ScholarOS PostgreSQL is not initialized.");
 
 function run(command, args, options = {}) {
   const result = spawnSync(join(bin, `${command}.exe`), args, {
@@ -34,7 +35,7 @@ const running = status.status === 0;
 if (action === "stop") {
   if (running) run("pg_ctl", [...control, "-m", "fast", "-w", "stop"]);
 } else if (action === "status") {
-  console.log(`OSSD Hub PostgreSQL is ${running ? "running" : "stopped"}.`);
+  console.log(`ScholarOS PostgreSQL is ${running ? "running" : "stopped"}.`);
   if (running) run("pg_isready", [...target, "-U", "ossd_server"]);
 } else if (["auto", "start", "sql", "backup"].includes(action)) {
   if (!running) run("pg_ctl", [...control, "-l", join(root, "server.log"), "-w", "start"]);
@@ -51,7 +52,7 @@ if (action === "stop") {
   if (action === "backup") {
     const directory = join(root, "backups");
     mkdirSync(directory, { recursive: true });
-    const file = join(directory, `ossd_hub-${new Date().toISOString().replace(/[:.]/g, "-")}.dump`);
+    const file = join(directory, `scholaros-${new Date().toISOString().replace(/[:.]/g, "-")}.dump`);
     // pg_dump needs the cluster owner so the backup contains every RLS-protected workspace.
     run("pg_dump", [...target, "-w", "-U", "postgres", "-Fc", "-f", file],
       { env: { ...process.env, PGPASSWORD: readFileSync(join(root, "admin.pw"), "utf8").trim() } });

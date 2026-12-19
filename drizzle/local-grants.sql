@@ -1,0 +1,44 @@
+-- Local-development grants and triggers that mirror what Supabase's managed
+-- services normally provide. Applied after the numbered Drizzle migrations.
+-- Safe to run more than once.
+begin;
+
+-- The login has no direct access to academic records. SET LOCAL ROLE enables the owner policies.
+grant ossd_app to ossd_server with inherit false;
+grant usage on schema auth to ossd_server;
+grant select, insert, update, delete on auth.users, auth.tokens, auth.attempts to ossd_server;
+grant select, insert, delete on file_cleanup to ossd_server;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'file_cleanup' and policyname = 'cleanup_worker'
+  ) then
+    create policy cleanup_worker on file_cleanup to ossd_server using (true) with check (true);
+  end if;
+end $$;
+
+create or replace function auth.queue_mailbox() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.file_cleanup(file_path) values ('mailbox/' || old.id || '.txt') on conflict do nothing;
+  return old;
+end $$;
+revoke all on function auth.queue_mailbox() from public;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_trigger t
+    join pg_class c on c.oid = t.tgrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where t.tgname = 'queue_removed_mailbox' and c.relname = 'users' and n.nspname = 'auth'
+  ) then
+    create trigger queue_removed_mailbox after delete on auth.users
+      for each row execute function auth.queue_mailbox();
+  end if;
+end $$;
+
+commit;

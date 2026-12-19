@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { z } from "zod";
+import { appName } from "@/lib/brand";
 import { schemas, type Resource } from "@/lib/model";
 import { adminClient } from "./auth";
 import { bucket, dataRoot, localMode, sqliteMode, uploadLimit, type User } from "./config";
@@ -12,17 +13,23 @@ import { getState, writeState } from "./store";
 
 const formats = {
   ".txt": "text/plain", ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg",
+  ".md": "text/markdown", ".markdown": "text/markdown",
   ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
+const unsafeName = /[\\/\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u;
+
 export function fileType(name: string, bytes: Buffer) {
+  if (unsafeName.test(name)) throw new HttpError(415, "Choose a filename without path separators or control characters.");
   const suffix = extname(name).toLowerCase();
   if (!bytes.length || bytes.length > uploadLimit) throw new HttpError(413, `Upload a non-empty file under ${uploadLimit / 1048576} MB.`);
   const starts = (signature: string) => bytes.subarray(0, signature.length).toString("latin1") === signature;
   switch (suffix) {
     case ".pdf": if (starts("%PDF-")) return formats[suffix]; break;
+    case ".md":
+    case ".markdown":
     case ".txt":
       try {
         if (!bytes.includes(0)) {
@@ -42,12 +49,14 @@ export function fileType(name: string, bytes: Buffer) {
           bytes.includes(suffix === ".docx" ? "word/document.xml" : "ppt/presentation.xml")) return formats[suffix];
       break;
   }
-  throw new HttpError(415, "Unsupported file. Choose a valid PDF, DOCX, PPTX, UTF-8 TXT, PNG, JPEG, GIF or WebP.");
+  throw new HttpError(415, "Unsupported file. Choose PDF, DOCX, PPTX, UTF-8 TXT or Markdown, PNG, JPEG, GIF or WebP.");
 }
 
 function storagePath(path: string) {
   const [owner, name, ...extra] = path.split("/");
-  if (!z.uuid().safeParse(owner).success || !/^[a-f0-9-]{36}\.[a-z]{3,4}$/.test(name) || extra.length) throw missing();
+  const extension = extname(name || "");
+  if (!z.uuid().safeParse(owner).success || extra.length || !Object.hasOwn(formats, extension) ||
+      !z.uuid().safeParse(name.slice(0, -extension.length)).success) throw missing();
   return localMode ? join(dataRoot, "files", owner, name) : path;
 }
 
@@ -134,12 +143,15 @@ export async function serveFile(user: User, id: string, download: boolean) {
   const resource = owned((await getState(user)).resources, z.uuid().parse(id));
   const data = await readBytes(user, resource);
   const suffix = extname(resource.filePath);
-  const filename = resource.title.toLowerCase().endsWith(suffix) ? resource.title : resource.title + suffix;
+  const title = resource.title.toWellFormed().replace(new RegExp(unsafeName, "gu"), "_");
+  const filename = title.toLowerCase().endsWith(suffix) ? title : title + suffix;
+  const encoded = encodeURIComponent(filename).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16)}`);
   const disposition = download || resource.mimeType.includes("officedocument") ? "attachment" : "inline";
   return new Response(new Uint8Array(data), { headers: {
     "Cache-Control": "private, no-store",
-    "Content-Type": resource.mimeType,
-    "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(filename).replace(/'/g, "%27")}`,
+    "Content-Type": !download && resource.mimeType === "text/markdown"
+      ? "text/plain; charset=utf-8" : resource.mimeType,
+    "Content-Disposition": `${disposition}; filename*=UTF-8''${encoded}`,
     "Content-Security-Policy": "default-src 'none'; sandbox",
     "X-Content-Type-Options": "nosniff",
   } });
@@ -170,6 +182,6 @@ export async function flushDeletedFiles() {
     }
   } catch {
     // The deletion committed. A later cleanup will retry these now-inaccessible files.
-    console.warn("OSSD storage cleanup deferred.");
+    console.warn(`${appName} storage cleanup deferred.`);
   }
 }

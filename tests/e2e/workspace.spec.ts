@@ -45,6 +45,8 @@ test.afterEach(async ({ page }) => {
 test("guest registration preserves records and requires four explicit targets after skipping school", async ({ page }, info) => {
   await page.goto("/courses");
   await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("link", { name: "ScholarOS", exact: true })).toHaveText("ScholarOS");
+  await expect(page).toHaveTitle("Welcome back | ScholarOS");
   expect((await page.request.get("/api/state")).status()).toBe(401);
   await page.goto("/api/auth/callback?reset=1&token=expired");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("expired");
@@ -95,6 +97,8 @@ test("guest registration preserves records and requires four explicit targets af
   for (const n of [2,3,4]) await semester(page,n).getByRole("spinbutton").fill("0");
   await button(page,"Finish setup").click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator(".sidebar .wordmark").getByText("ScholarOS", { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle("Dashboard | ScholarOS");
   expect((await state(page)).profile).toMatchObject({ schoolName: "", academicSetupPending: false });
   expect((await state(page)).profile.semesterPlan?.map(s=>s.targetCredits)).toEqual([1,0,0,0]);
   expect((await state(page)).notes[0].title).toBe("Preserved");
@@ -129,6 +133,7 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   await button(page,"创建账户").click();
   await expect(page).toHaveURL(/\/academic-setup$/);
   await expect(page.locator("h1")).toHaveText("学业设置");
+  await expect(page).toHaveTitle("学业设置 | ScholarOS");
   await expect(page.locator("form [required]")).toHaveCount(0);
   await expect(page.getByLabel("学习项目")).toHaveValue("OSSD");
   await page.screenshot({path:info.outputPath("academic-setup.png"),fullPage:true});
@@ -147,6 +152,7 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
   await button(page,"保存并继续").click();
   await expect(page.locator("h1")).toHaveText("四学期规划");
+  await expect(page).toHaveTitle("四学期规划 | ScholarOS");
   for (const [i,target] of ["2","1","0.5","1"].entries()) {
     await semester(page,i+1).getByRole("spinbutton").fill(target);
   }
@@ -229,6 +235,60 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   await button(page,"Save changes").click();
   await expect(page.getByRole("status")).toHaveText("Settings saved.");
   expect((await state(page)).profile).toMatchObject({locale:"en",schoolWebsite:"",currentGrade:"",schoolRequirements:"完成毕业项目"});
+});
+
+test("the expanded catalog filters levels and subjects, preserves selections and fills new courses", async ({page}, info) => {
+  await workspace(page, "/");
+  await workspace(page, "/settings?tab=semesters");
+  await page.setViewportSize({width:360,height:800});
+  for (const [i, target] of ["2", "0", "0", "0"].entries()) {
+    await semester(page,i+1).getByRole("spinbutton").fill(target);
+  }
+  await semester(page,1).getByRole("button",{name:"Choose courses"}).click();
+  const dialog = page.getByRole("dialog");
+  const grade = dialog.getByLabel("Filter by grade");
+  const subject = dialog.getByLabel("Filter by subject");
+  const search = dialog.getByRole("searchbox");
+  const rows = dialog.getByRole("checkbox");
+  const initial = await rows.count();
+  await button(page,"Show more courses").click();
+  await expect.poll(()=>rows.count()).toBeGreaterThan(initial);
+  await grade.selectOption("By level");
+  await subject.selectOption("ESL / ELD");
+  await expect(rows).toHaveCount(10);
+  await dialog.getByRole("checkbox",{name:/ESLDO/}).check();
+  await grade.selectOption("12");
+  await subject.selectOption("Technology");
+  await search.fill("机器人");
+  await expect(dialog.getByRole("checkbox",{name:/TER3M/})).toHaveCount(0);
+  await dialog.getByRole("checkbox",{name:/TER4M/}).check();
+  expect(await dialog.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath("catalog-mobile.png")});
+  await button(page,"Done").click();
+  await button(page,"Save plan").click();
+  await expect(page.getByRole("status")).toHaveText("Semester plan saved.");
+  const saved = await state(page);
+  expect(saved.courses.find(c=>c.code==="ESLDO")).toMatchObject({gradeLevel:"By level",subject:"ESL / ELD",credits:1});
+  expect(saved.courses.find(c=>c.code==="TER4M")).toMatchObject({gradeLevel:"12",subject:"Technology",credits:1});
+
+  await page.setViewportSize({width:1280, height:900});
+  await workspace(page,"/courses");
+  await page.getByLabel("Search courses").fill("机器人");
+  await expect(page.locator(".acad-course")).toHaveCount(1);
+  await button(page,"Add course").click();
+  const field = (name: string) => dialog.locator(`[name="${name}"]`);
+  await field("code").fill("CHV2O");
+  await expect(field("name")).toHaveValue("Civics and Citizenship");
+  await expect(field("credits")).toHaveValue("0.5");
+  await field("name").fill("School accounting");
+  await field("code").fill("BAT4M");
+  await expect(field("name")).toHaveValue("School accounting");
+  await expect(field("credits")).toHaveValue("1");
+  await expect(field("subject")).toHaveValue("Business");
+  await expect(field("gradeLevel")).toHaveValue("12");
+  await dialog.locator("button[type=submit]").click();
+  await expect(dialog).toBeHidden();
+  expect((await state(page)).courses.find(c=>c.code==="BAT4M")).toMatchObject({name:"School accounting",credits:1});
 });
 
 test("a returning student plans around completed courses and school templates without duplicating history", async ({page}, info) => {
@@ -464,7 +524,7 @@ test("a private upload needs consent and produces a traceable answer with a loca
     res.write('data: {"choices":[{"delta":{"content":"A vector has direction"}}]}\n\n');
     res.end('data: {"choices":[{"delta":{"content":" [1]."}}],"usage":{"total_tokens":21}}\n\ndata: [DONE]\n\n');
   });
-  service.listen(3219, "127.0.0.1");
+  service.listen(Number(process.env.OSSD_E2E_PORT || 3218) + 1, "127.0.0.1");
   await once(service, "listening");
   try {
     await workspace(page);

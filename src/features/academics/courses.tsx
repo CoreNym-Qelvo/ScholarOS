@@ -4,13 +4,14 @@ import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   BookOpen, CalendarClock, CalendarRange, ChartNoAxesCombined, ClipboardCheck, Clock3, CopyPlus, LibraryBig, Pencil,
-  Plus, School, Target, Trash2,
+  BrainCircuit, Plus, School, Target, Trash2,
 } from "lucide-react";
 import { Empty, Loading, PageHeader } from "@/components/ui";
+import { matchesCourse } from "@/lib/course-catalog";
 import { useHub } from "@/lib/store";
 import { duration, formatDate } from "@/lib/dates";
 import { gradeFor, isDone } from "@/lib/metrics";
-import { courseStatuses, type Course, type CourseTemplate } from "@/lib/model";
+import { codeKey, courseStatuses, gradeLevels, type Course, type CourseTemplate } from "@/lib/model";
 import { AcademicProfile, SchoolWebsite } from "./academic-profile";
 import { Assignments, isOverdue } from "./assignments";
 import { Gradebook } from "./grades";
@@ -108,7 +109,7 @@ function TemplateRow({ template }: { template: CourseTemplate }) {
     startDate ? t(`From ${date(startDate)}`,`${date(startDate)} 开始`) :
       endDate ? t(`Until ${date(endDate)}`,`${date(endDate)} 结束`) : "";
   const metadata = [
-    term(t,subject), gradeLevel && (gradeLevel === "Other" ? term(t,gradeLevel) : t(`Grade ${gradeLevel}`,`${gradeLevel} 年级`)),
+    term(t,subject), gradeLevels.some(g=>g===gradeLevel) ? t(`Grade ${gradeLevel}`,`${gradeLevel} 年级`) : term(t,gradeLevel),
     t(`${credits} ${credits === 1 ? "credit" : "credits"}`,`${credits} 学分`),period,
   ].filter(Boolean);
   return <article className="panel acad-template">
@@ -144,9 +145,10 @@ function CourseList({ templates }: { templates: boolean }) {
   const schools = Array.from(new Set(all.map(c => c.school).filter(Boolean))).sort();
   const selected = schools.includes(school) ? school : "";
   const query = search.trim().toLowerCase();
+  const key = codeKey(query);
   const matches = (c: Course | CourseTemplate) => (!selected || c.school === selected) &&
-    [c.code,c.name,c.school,c.subject,term(t,c.subject),c.description,"teacher" in c && c.teacher]
-      .filter(Boolean).join(" ").toLowerCase().includes(query);
+    (matchesCourse(c,key) || [term(t,c.subject),c.description,"teacher" in c && c.teacher]
+      .filter(Boolean).join(" ").toLowerCase().includes(query));
   const courses = templates ? [] : data.courses.filter(c => (!status || c.status === status) && matches(c));
   const library = templates ? data.courseTemplates.filter(matches).sort((a,b) =>
     a.school.localeCompare(b.school,data.profile.locale) || a.code.localeCompare(b.code,data.profile.locale)) : [];
@@ -288,6 +290,7 @@ export function CourseDetail({ id }: { id: string }) {
   return <div className="acad stack">
     {back}
     <PageHeader title={course.name} subtitle={[course.code,semester].filter(Boolean).join(" · ")}>
+      <Link className="btn" href={`/ai-learning?course=${course.id}`}><BrainCircuit size={16}/>{t("AI Learning","AI 学习")}</Link>
       <button className="btn" onClick={() => open("course",{id})}><Pencil size={15}/>{t("Edit course","编辑课程")}</button>
     </PageHeader>
     <Tabs active={tab} onSelect={setTab} items={[

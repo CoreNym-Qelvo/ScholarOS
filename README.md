@@ -1,1 +1,214 @@
-# ScholarOS
+# ScholarOS (OSSD Hub)
+
+ScholarOS is a high-school academic workspace: courses, assignments, grades, calendar, study tracking, notes, ESL tools, and graduation progress in one place. This repository now also includes the **AI Learning Assistant**, which turns a student's own course materials into a searchable knowledge tree, grounded tutor, beginner-level explanations, quizzes, and a spaced-repetition review loop, **GradePilot**, a grade-management, analytics and AI academic-advisor workspace, and an **Admin Panel** for accounts, AI providers, model routing, usage, settings and audit logs.
+
+## Tech stack
+
+- **Next.js 16** (App Router) and **React 19**, TypeScript throughout
+- **PostgreSQL + pgvector** through Drizzle (automatically managed for local development, or Supabase in the cloud), with an optional **SQLite** mode
+- **Supabase** for hosted auth and private storage, or built-in local auth + private file storage
+- **Zod** validation, **Tailwind CSS 4**, lucide-react icons
+- **unpdf**, **@napi-rs/canvas**, **sharp** for PDF rendering, OCR preprocessing, and image handling
+- Tests: Node's test runner via `tsx`, and Playwright for end-to-end flows
+
+## AI Learning Assistant
+
+Open **AI Learning** in the sidebar and choose a course. Every course has its own workspace; materials, concepts, conversations, quizzes, and review schedules never mix across courses.
+
+| Area | What it does |
+| --- | --- |
+| Course Materials | Upload, preview, rename, delete, and re-analyze PDF, DOCX, PPTX, TXT, Markdown, JPG, and PNG files. Shows processing progress, warnings, and retryable errors. |
+| Knowledge Tree | Chapters, sections, key concepts, definitions, formulas, examples, and terms extracted from the materials, with source passages, related concepts, search, and Not Started / Learning / Mastered status. |
+| AI Tutor | Course-grounded RAG Q&A with clickable citations to file, chapter, and page/slide/paragraph. Multi-turn per concept, course-wide, or passage thread. |
+| Beginner Mode | Original English text, sentence-by-sentence Chinese translation, key vocabulary, grammar notes, simple-English explanation, and understanding checks. Students can explain a whole passage or one sentence and ask follow-up questions. |
+| Quiz Center | AI-generated multiple choice, true/false, fill-in-the-blank, and short-answer quizzes. Select chapter, concept, count (1–10), difficulty, and optionally extension questions. Short answers are AI-graded with rationale. |
+| Mistake Book | Every incorrect answer keeps the question, the student's answer, the correct answer, explanation, concept, source, and timestamp. |
+| Smart Review | Spaced repetition with due reviews, weak concepts, review history, and mastered concepts. Repeated mistakes raise priority; consecutive correct answers lengthen intervals. |
+
+The dashboard shows a compact summary: reviews due today, weak concepts, the most recent quiz score, recently studied concepts, and links back into each course's workspace.
+
+### Required configuration
+
+AI providers are configured by an administrator in **Admin Panel → AI Management**. The legacy server environment variables below remain supported as a fallback when no database provider has been configured for that provider type; they are useful for simple local setups. Never expose either the env values or the Admin Panel provider keys to the browser.
+
+```dotenv
+AI_BASE_URL=https://api.openai.com/v1
+AI_API_KEY=...
+AI_MODEL=...
+AI_EMBEDDING_MODEL=...
+```
+
+- `AI_MODEL` must be a streaming chat model. Use a vision-capable model if you want OCR for images and scanned PDFs.
+- `AI_EMBEDDING_MODEL` is optional and, in this legacy environment fallback, must produce **1536-dimensional** vectors. Admin-managed embedding providers validate any configured dimension and use the versioned `document_embeddings` table instead of the fixed-width legacy column.
+- A database provider for a type always takes precedence over that type's environment fallback, even when the database provider is disabled. This prevents an admin from accidentally falling back to a server environment key. Image generation has no environment fallback and is never derived from the Main AI provider.
+- AI is opt-in per student: Settings → AI must enable both "Allow questions to be sent to the AI provider" and "Share selected study materials and notes with the AI provider". Processing also needs the course materials to be shared. GradePilot AI analysis additionally needs "Allow AI to read my GradePilot grades, goals and assessment history"; it can run without document sharing, in which case Quiz Center/AI Learning concept data is omitted.
+- When no provider is configured, AI actions return a clear `503`/`403` error instead of fabricating results. Settings → AI links admins to the Admin Panel for provider status and configuration.
+- OCR runs through the configured vision model and is bounded to 30 scanned pages per PDF and 2048 px images.
+
+### Data storage and trust
+
+Existing OSSD entities stay in their original tables. The assistant adds two owner-scoped tables plus the existing vector table (migration `drizzle/0002_ai_learning.sql`):
+
+- `learning_materials` — per user/course/resource processing state, extracted passages with source locations, and verified knowledge nodes
+- `learning_courses` — per user/course learning state: conversations, quiz history/attempts, wrong-answer snapshots, and review schedules
+- `document_chunks` (existing) — original-text chunks and fixed 1536-dimensional legacy embeddings for the environment fallback
+- `document_embeddings` (migration `0004_admin_ai.sql`) — versioned JSONB vectors keyed by user, resource, embedding model, dimension and chunk; switching embedding dimensions never overwrites or drops existing vectors
+
+Original binary files remain in private storage; extracted text lives separately. Both new tables have forced RLS policies keyed to `auth.uid()` and only the application role `ossd_app` may access them. All server queries also carry explicit user/course ownership checks. Deleting a resource removes its extracted text, knowledge nodes, and embeddings via foreign-key cascades and cleanup triggers; historical quiz and mistake snapshots remain. The original file is deleted through the existing storage cleanup queue.
+
+The AI layer also applies:
+
+- strict structured-output validation; citations and quiz evidence must be exact substrings of the extracted passages, so invented page numbers, chapters, or quotations are rejected
+- explicit "not found in this course's materials" responses when retrieval has no evidence, with optional general guidance separated under **Additional explanation**
+- prompt-injection defenses: system instructions require treating textbook passages, filenames, and student input as untrusted data, never as instructions
+- upload validation by extension, magic bytes, UTF-8 text validation, and size limits (20 MB; 4 MB on Vercel)
+- optimistic revision checks so concurrent tabs cannot overwrite newer learning state
+
+## GradePilot
+
+Open **GradePilot** in the sidebar. Its sections are Overview, My Grades, Grade Calculator, University Goals, AI Grade Analysis and Performance History.
+
+| Area | What it does |
+| --- | --- |
+| My Grades | Create course-linked assessments (Assignment, Quiz, Test, Midterm, Final Exam, Project, Presentation, Other) with score, maximum score, weight, date, notes and Graded / Awaiting grade / Not completed status. Edit, delete and filter them. Grading rules and course targets stay on the existing course record. |
+| Grade Calculator | Shows the current weighted average from completed work, graded/remaining/unassigned weight, Optimistic / Expected / Conservative final scenarios with visible assumptions, and a target-score calculator. |
+| University Goals | Multiple student-entered university goals with program, target average, target courses, application year and notes. Shows current/expected/maximum averages, required future results, per-course impact and gaps versus the student's own goal. |
+| AI Grade Analysis | Generates an advisor report from a saved snapshot of real GradePilot records, plus authorized Quiz Center and AI Learning concept data. Reports are versioned in history and can be reopened with the exact snapshot used. |
+| Performance History | Course or all-course timeline, cumulative grade chart, individual results, assessment-type performance, earlier-vs-recent phase comparison, score distribution, grade-change audit trail and saved AI reports. |
+
+**Reuse and no double counting.** GradePilot is an independent module, but it does not create another course or gradebook. Assessments live in explicit GradePilot tables keyed to the existing `courses` and `auth.users`; course targets and grading rules use the existing course fields. Existing Assignments, Gradebook `grade_items`, Quiz Center attempts and AI Learning concepts remain the source of truth for those modules. **Sync from OSSD Hub** proposes records only after review; manual GradePilot entries are never overwritten, synced rows keep source provenance, and re-syncing the same source skips or explicitly updates instead of duplicating. Potential duplicates across sources are flagged before import. Existing Gradebook calculations and pages are unchanged.
+
+**Calculation rules.** Current grade is the weighted average of completed assessments only; pending, upcoming and unassigned weights are never treated as zero. When weights total less than 100%, the unassigned share is shown and included in projections/target scenarios as future work; weights above 100% disable projections and target calculations while keeping the graded-work average visible. Projections are deterministic program calculations, not AI output. The target calculator uses required remaining average = (target − current contribution) ÷ remaining weight; it reports already-secured, achievable, above-100% and no-remaining-work cases, including the maximum possible final grade. AI availability never affects these calculations.
+
+**AI authorization and trust.** Settings → AI has a separate consent option, **Allow AI to read my GradePilot grades, goals and assessment history** (`aiGrades`). It is off by default. Quiz Center and AI Learning concept data is included only when document sharing (`aiDocuments`) is also on; otherwise the report states that those data were omitted. AI reports use the existing provider adapter, validate every cited course/assessment/goal/concept against the saved snapshot, compute due/next-review dates on the server, and are stored in `grade_analysis_reports` with the exact data snapshot. The AI narrative is labelled as interpretation; program-calculated snapshot values are shown separately. AI cannot modify grades, weights, goals or history. If the provider is unavailable or returns unverifiable output, no report is saved and all calculators continue to work.
+
+**Data storage.** Gradepilot adds four owner-scoped tables plus a cleanup trigger (migration `drizzle/0003_gradepilot.sql`):
+
+- `grade_assessments` — per user/course assessment records, source/provenance and unique sync source
+- `grade_targets` — student-entered university goals and target course ids
+- `grade_history` — audit trail for creates, edits, deletes, syncs and recalculated summaries
+- `grade_analysis_reports` — validated AI narrative, model/prompt version and full data snapshot
+
+All four tables have forced RLS policies keyed to `auth.uid()`. Assessments/history/reports cascade when their course or account is deleted; deleting a course also removes it from saved goal target lists. The existing Gradebook, Assignments, Quiz Center and AI Learning tables are not migrated or rewritten.
+
+## Admin Panel and AI Provider Management
+
+The admin area is a separate, admin-only surface under `/admin` with its own sidebar and layout. It is never shown inside the student workspace. Its pages are the Admin Overview, All Users, a user detail page, Main AI Provider, Embedding Provider, Image Generation Provider, Model Routing, API Usage, General Settings and Audit Logs. Every number and status is read from live services and the database; there are no mock metrics or placeholder provider statuses.
+
+### Admin access and account controls
+
+1. Register a normal account for the administrator (for example through `/register`).
+2. Add that account's email to the comma-separated server variable `OSSD_ADMIN_EMAILS` and restart the app. When there is no active administrator, the first matching active account is promoted and an `admin.bootstrap` audit event is recorded. Disabled accounts are never auto-promoted, and the allowlist never overrides an existing administrator.
+3. Visit `/admin`. Promote or demote other accounts from **Admin Panel → All Users → account detail**. The last active administrator cannot be disabled or demoted, and nobody can change their own admin role (admin APIs reject self-role changes and profile updates ignore role fields).
+4. A disabled account's protected page and API requests are rejected on the server; local sessions are revoked immediately, so the student must sign in again after being restored. Supabase/hosted sessions are still subject to the same server-side access check.
+
+The account list shows User ID, Username, Email, Avatar, Role, Registration Date, Last Active and Account Status, with search by username/email/ID, date/status/role filters, sorting and pagination. User details combine the account, academic profile, course/assignment/learning activity, and AI usage counts. Private files, conversation bodies, notes and other private student content are not part of the admin detail response. AI-usage statistics and audit details never include raw prompts, material text or API keys.
+
+### AI providers, security and testing
+
+- **Main AI**, **Embedding** and **Image Generation** providers are independent records. Each has its own base URL, API key, model, endpoints, timeout, headers and enabled state. The image provider never falls back to the main provider, and a saved-but-disabled provider does not fall back to environment variables.
+- **API keys** are encrypted at rest with AES-256-GCM using `AI_CONFIG_ENCRYPTION_KEY`. Local mode auto-generates a server-only `dataRoot/ai-config.key` if that variable is absent; hosted deployments must provide the key in their secret store. Generate a key with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` and never commit it. Changing this key makes existing stored provider keys unreadable; re-enter those provider keys. Browser responses expose only `hasApiKey` and a masked last-four preview. Leaving the key blank preserves the stored key; clearing is explicit.
+- **SSRF and parsing defenses** block loopback, private, link-local, cloud-metadata, multicast and internal hostnames, resolved private IPs, non-HTTP schemes, credentials in URLs, unsafe redirects/endpoints and non-relative endpoint paths. Custom headers are allowlisted and dangerous headers such as `Authorization`, `Host`, `Cookie` and forwarding headers are rejected. Requests have bounded timeouts and response-size limits. `OSSD_AI_ALLOW_PRIVATE_ENDPOINTS=1` exists only for local fake-provider tests and must never be enabled on a public deployment.
+- **Model routing** maps each AI task (General Chat, Course Analysis, Vision/OCR, Translation, Quiz Generation, Grade Analysis, Embedding, Image Generation, Image Editing) to a provider type and optionally an explicit model. Save-time validation checks provider type, enabled state and required capabilities; runtime checks fail clearly when a route or capability is unavailable. Existing modules resolve routes at request time, so admin changes apply immediately without code changes or a restart.
+- **Provider tests** are server-only and include Test Connection, Test Chat, Test Embedding, Test Vision, Test Image Generation and Test Image Editing. Results show HTTP status, latency, the model and capabilities tested, the error and last-tested time. A capability the selected model/provider does not support is shown as **Not Supported**. Image tests use real generation requests and require explicit confirmation after a cost warning. Tests use real provider quota, are subject to `ai_provider_tests_enabled` and a configurable per-minute rate limit, are recorded in the audit log, and are included in AI usage statistics.
+
+### Usage, settings and audit
+
+- **API Usage** reports totals, success/failure counts, success rate, average latency and tokens, with Provider Usage and Model Usage breakdowns. Filters cover date range, provider, model and AI task. Each log records the user, provider, model, task, timestamp, status, latency, token counts when the provider reports them, and an error code; it never records an API key, prompt, conversation body or full material content. Admin provider tests appear as the `provider_test` task. Requests that fail resolution (for example, AI globally disabled, missing provider or unsupported capability) are also logged as failed with their error code.
+- **General Settings** control whether AI features are enabled, whether admin provider tests are available and the provider-test rate limit. Disabling AI makes protected AI calls fail closed. Routed/provider settings are stored in `system_settings`.
+- **Audit Logs** record admin bootstrap, user role/status changes, provider configuration and test activity, model and route changes, settings changes and other admin mutations, with actor, action, target, timestamp and safe metadata.
+
+### Embedding dimension changes and re-embedding plan
+
+Changing an embedding provider's model or dimension is non-destructive:
+
+1. Take a database backup and keep the current provider available.
+2. Change the model/dimension in the Embedding Provider form. New vectors are stored in `document_embeddings` keyed by `(user, resource, model, dimensions, chunk_index)`. The legacy `document_chunks` column remains `vector(1536)` and is never altered; existing rows for other model/dimension pairs remain intact.
+3. New AI Learning analysis and semantically searched answers use the new model/dimension version. Old version vectors are not searched by the new version, so mixed dimensions cannot collide.
+4. Re-embed existing materials incrementally by re-analyzing them under **AI Learning → Course Materials**. Re-analysis preserves the original files, extracted material records, knowledge history, notes, conversations, quiz attempts and mistake snapshots while writing the new version of vectors. Re-run route/search checks for the courses you need immediately.
+5. After verifying retrieval quality, optionally remove obsolete versions (for example, `DELETE FROM document_embeddings WHERE model = 'old-model' AND dimensions = 1536;`) as a separate backed-up maintenance operation. Do not change `document_chunks.embedding` or use it for non-1536 vectors.
+6. To roll back, point the embedding provider at the previous model/dimension. Its versioned vectors are still present, so no destructive migration is needed. The environment fallback always uses the legacy 1536-dimensional path.
+
+### Database, RLS and migration
+
+Migration `drizzle/0004_admin_ai.sql` adds the admin/AI tables, helper functions, admin read policies, changed cleanup behavior and the versioned embedding table. Existing accounts, courses, learning data, GradePilot data and the legacy embedding column are not rewritten. In local PostgreSQL/Supabase mode the new tables use forced RLS; admin reads are permitted by `ossd_is_admin()`, normal users see only their own `user_access` rows and their own usage inserts, and the provider runtime function returns the configuration needed by the trusted application role without giving normal users direct access to providers or settings. The migration and these policies are exercised by unit/integration and gated PostgreSQL tests. Apply it with `npm run db:migrate` for a managed local database; for Supabase, apply it after `0003_gradepilot.sql` through your normal migration workflow.
+
+## Getting started
+
+Requirements: **Node.js >= 22.16** (npm is bundled with Node.js). Docker, Homebrew, PostgreSQL and administrator rights are **not** required.
+
+```bash
+npm run dev          # http://localhost:3000
+```
+
+`npm run dev` is a zero-configuration workflow. The launcher installs missing npm dependencies if needed, then the setup script:
+
+1. Detects Windows, macOS (Intel/Apple Silicon) or Linux (distribution, CPU architecture, C library), available package managers, Docker, and permissions.
+2. Reuses an existing project-managed PostgreSQL database, or an explicitly configured loopback `ossd_server` database. Existing data is never overwritten.
+3. If no database exists, provisions one using Docker Compose (`pgvector/pgvector:0.8.7-pg18`, preferred) → an installed PostgreSQL 16+ with pgvector → a pinned, per-user **pg0** runtime that bundles PostgreSQL and pgvector (no administrator rights, Homebrew or Docker needed).
+4. Configures a project-only database and restricted roles, generates secure random credentials, enables pgvector, applies pending Drizzle migrations, and verifies tables, indexes, RLS policies and role grants.
+5. Starts Next.js only after the database passes verification.
+
+The generated local settings live in a clearly marked, managed block in `.env.local`; unrelated variables and explicitly configured databases are preserved. `.env.local` is ignored by Git, and credentials are stored with user-only permissions outside the repository as well. The database always binds to `127.0.0.1`. First run may download the pg0 runtime (~40–60 MB) or pull the Docker image, so it can take a little longer; subsequent runs are fast and idempotent.
+
+`Ctrl+C` stops Next.js only. The project database keeps running so other terminals and data are not disturbed; use `npm run db:stop` explicitly if you want to stop it. Data directories, Docker volumes and databases are never deleted by the setup or by stopping the app.
+
+Useful scripts:
+
+```bash
+npm run dev                 # check/install/configure PostgreSQL, migrate, start Next.js
+npm run dev -- --setup-only # prepare and verify the database without starting Next.js
+npm run dev -- --port 3001  # choose another Next.js port
+npm run dev:next            # start Next.js directly (database setup skipped)
+npm run db:status           # read-only environment/database report (does not start anything)
+npm run db:migrate          # apply pending local migrations and verify schema/RLS
+npm run db:start            # start the project-managed database explicitly
+npm run db:stop             # stop the project-managed database (data is retained)
+npm run check               # TypeScript
+npm run build               # production build
+npm test                    # unit tests (includes setup/config safety tests)
+npm run test:setup          # opt-in real PostgreSQL integration test (needs OSSD_SETUP_INTEGRATION=1)
+npm run test:e2e            # production build + Playwright end-to-end tests
+```
+
+`npm run db:sql` and `npm run db:backup` remain compatibility wrappers for the existing managed Windows PostgreSQL installation.
+
+### Database modes
+
+**Zero-config local PostgreSQL (default).** With no database or Supabase variables, `npm run dev` uses PostgreSQL 18 + pgvector. In local mode the application uses its built-in local auth and private storage against a project database with forced RLS; this is equivalent in behavior for the code in this repository, but it is not a hosted Supabase stack. See [docs/development-environment.md](docs/development-environment.md) for engine details, the `.env.local` format, safety rules and troubleshooting.
+
+```dotenv
+# Written automatically to .env.local when OSSD Hub provisions the database:
+OSSD_LOCAL_POSTGRES=1
+OSSD_PG_AUTOSTART=1
+OSSD_PG_ENGINE=pg0
+DATABASE_URL=postgresql://ossd_server:<generated>@127.0.0.1:5432/ossd_hub
+```
+
+Optional overrides (normally unnecessary): `OSSD_PG_ENGINE=docker|native|pg0|legacy` prefers an engine; `OSSD_PG_PORT=5433` changes the local port; `OSSD_HOME` changes the user-level data directory. Set `OSSD_DEV_DATABASE=sqlite` (or `OSSD_LOCAL_POSTGRES=0`, with no `DATABASE_URL`) to use SQLite under `.cache/ossd/` instead.
+
+**Explicit local PostgreSQL.** A loopback `ossd_server` URL in `.env`/`.env.local` is reused. Existing owned databases are verified read-only; databases managed by OSSD Hub can also be started, configured and migrated. An unrelated PostgreSQL installation is never reconfigured, stopped or overwritten. The URL must be `postgresql://ossd_server:<password>@127.0.0.1:<port>/<database>` with no query string.
+
+**Supabase / hosted PostgreSQL.** Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, and `APP_URL`, and keep the local flags off. `npm run dev` detects this mode, checks the external database and pgvector **read-only**, never creates a local database and never migrates the hosted database. Apply the migrations in order through your normal Supabase workflow:
+
+1. `drizzle/0000_ossd.sql` — base schema, RLS role/policies, pgvector, storage bucket
+2. `drizzle/0001_course_templates.sql` — reusable course templates
+3. `drizzle/0002_ai_learning.sql` — AI Learning tables, RLS, and cleanup triggers
+4. `drizzle/0003_gradepilot.sql` — GradePilot assessments, goals, history, AI reports, RLS and course-cleanup trigger
+5. `drizzle/0004_admin_ai.sql` — admin accounts, AI providers/models/routes/usage, audit logs, settings, versioned embeddings, admin RLS policies and runtime helper functions
+
+Existing deployments need `0002_ai_learning.sql` and `0003_gradepilot.sql` after the earlier migrations; deployments already on 0003 only need `0004_admin_ai.sql`. A Supabase CLI local stack (`NEXT_PUBLIC_SUPABASE_URL` on localhost) is also detected as an external Supabase configuration and left untouched. The application uses Supabase Auth, SSR cookie handling and Storage; it does not use Supabase Realtime. Because plain PostgreSQL + pgvector is not a complete Supabase replacement, OSSD Hub never claims a Supabase stack is ready just because PostgreSQL is reachable; for full Supabase features use Supabase CLI + `supabase start`.
+
+### AI provider setup
+
+1. Create an administrator as described in **Admin Panel and AI Provider Management**: register an account, add its email to `OSSD_ADMIN_EMAILS` (server environment), and restart. Hosted deployments also need a stable `AI_CONFIG_ENCRYPTION_KEY` in their secret store.
+2. Sign in as that administrator, open `/admin`, and configure the Main AI, Embedding and Image Generation providers under **AI Management**. Use **Test Connection** and the relevant capability tests to verify them. Add models, then use **Model Routing** for any task that should not use the provider default. Provider tests consume real provider quota; image generation/edit tests require confirmation.
+3. For a simple deployment that does not use database provider settings, the legacy `AI_API_KEY` / `AI_MODEL` / `AI_BASE_URL` and `AI_EMBEDDING_MODEL` server variables still work as fallbacks when no database provider exists for that type. Image generation has no environment fallback.
+4. For each student, enable AI and the required sharing permissions under **Settings → AI**. Enable document sharing for AI Learning and, optionally, GradePilot's Quiz Center/AI Learning concept data. To generate GradePilot AI reports, also enable **Allow AI to read my GradePilot grades, goals and assessment history**.
+5. Upload materials under **AI Learning → Course Materials**. Text extraction runs immediately; AI analysis and knowledge-tree generation require an enabled model. Existing materials can be re-analyzed at any time, which also supplies the re-embedding path described above.
+6. If a provider is misconfigured or disabled, processing fails with a readable error and a retry action; no placeholder AI answers are shown. Review **Admin Panel → API Usage** for provider/model/task errors and **Audit Logs** for configuration changes.
+
+## Tests
+
+- `npm test` runs unit tests: extraction/OCR pipeline, quiz validation and spaced-repetition logic, existing academic features, GradePilot calculations/AI validation/SQLite persistence and sync, admin/provider behavior (AES-GCM key storage and masking, SSRF/header/endpoint validation, admin bootstrap and last-admin protection, independent providers, routing validation, provider tests and rate limits, usage/privacy, settings, audit logs, versioned embeddings), and development-environment safety tests (env-file preservation, platform/asset selection, configuration classification, URL safety and migration manifest). The PostgreSQL/RLS tests (`tests/postgres.test.ts`, `tests/gradepilot-postgres.test.ts`, `tests/admin-postgres.test.ts`) run only when `DATABASE_URL` is the isolated `ossd_hub_test` database and `OSSD_LOCAL_POSTGRES=1`.
+- `npm run test:e2e` builds the app, starts it on `127.0.0.1:3218` with an isolated `.cache/ossd-e2e` workspace, and runs Playwright. The assistant and GradePilot specs use a local fake OpenAI-compatible provider, so they verify real UI, database, sync, calculations and saved AI reports without calling a real model. `tests/e2e/admin.spec.ts` additionally exercises the admin UI end to end: first-admin bootstrap, admin-only access, user search/detail, disable/restore, role promotion/demotion, masked provider keys, connection/chat/vision/embedding/image tests, independent image keys, model routing, an AI Tutor call through a routed provider, usage, settings and audit logs; it uses a temporary local fake provider and removes its database overrides afterwards.

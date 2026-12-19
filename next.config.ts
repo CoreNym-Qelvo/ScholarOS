@@ -1,11 +1,12 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   devIndicators: false,
   agentRules: false,
   experimental: { agentUpgrade: false },
   poweredByHeader: false,
-  serverExternalPackages: ["postgres", "unpdf"],
+  serverExternalPackages: ["postgres", "unpdf", "@napi-rs/canvas", "sharp"],
   async headers() {
     return [{
       source: "/:path*",

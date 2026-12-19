@@ -6,11 +6,13 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, LoaderCircle, UserRou
 import { z } from "zod";
 import { Brand } from "@/components/brand";
 import { Field, LanguageSwitch } from "@/components/ui";
+import { appName, pageTitle } from "@/lib/brand";
 import { syncLanguage, type Locale } from "@/lib/language";
+import { authTitles } from "@/lib/navigation";
 import { api } from "@/lib/store";
 import "./auth.css";
 
-type Mode = "login" | "register" | "password" | "reset";
+type Mode = keyof typeof authTitles;
 type AuthResult = { redirect?: string; message?: string };
 export default function AuthForm({ mode, local, initialLocale, explicit, guest, expired }: {
   mode: Mode; local: boolean; initialLocale: Locale; explicit?: boolean; guest: boolean; expired?: boolean;
@@ -24,18 +26,14 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
   const [success, setSuccess] = useState(false);
   const t = (en: string, cn: string) => chinese ? cn : en;
   const localized = (href: string) => `${href}${href.includes("?") ? "&" : "?"}lang=${locale}`;
-  const titles = {
-    login: t("Welcome back", "欢迎回来"), register: t("Create your account", "创建账户"),
-    password: t("Choose a new password", "设置新密码"), reset: t("Reset your password", "重置密码"),
-  };
   const commands = {
     login: t("Sign in", "登录"), register: t("Create account", "创建账户"),
     password: t("Save password", "保存密码"), reset: t("Send reset link", "发送重置链接"),
   };
-  const title = titles[mode];
+  const title = authTitles[mode][locale];
   useEffect(() => {
     syncLanguage(locale);
-    document.title = `${title} | OSSD Hub`;
+    document.title = pageTitle(title);
   }, [locale, title]);
   function switchLanguage(next: Locale) {
     setChosen(next);
@@ -90,7 +88,7 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
           : t("If this account exists, a reset link will arrive by email.", "如果该账户已注册，你会收到重置密码的邮件。")}</p>
         {back}
       </div> : <>
-        <h1>{titles[mode]}</h1>
+        <h1>{title}</h1>
         {expired && <p className="auth-error" role="alert">{mode === "reset"
           ? t("This link has expired or is invalid. Request a new reset link.", "链接无效或已过期，请重新申请重置密码。")
           : t("This link has expired or is invalid. Check your latest verification email.", "链接无效或已过期，请查看最新的验证邮件。")}</p>}
@@ -132,7 +130,7 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
           </button>}
         </form>
         {mode === "reset" || mode === "password" ? back : <p className="muted auth-switch">
-          {mode === "login" ? t("New to OSSD Hub?", "还没有账户？") : t("Already have an account?", "已有账户？")}{" "}
+          {mode === "login" ? t(`New to ${appName}?`, "还没有账户？") : t("Already have an account?", "已有账户？")}{" "}
           <Link href={localized(mode === "login" ? "/register" : "/login")}>
             {mode === "login" ? t("Create account", "创建账户") : t("Sign in", "登录")}
           </Link>

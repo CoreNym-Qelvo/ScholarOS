@@ -12,6 +12,7 @@ import {
   invalidReset, issueReset, limitAttempts, sessionUser, startLocalSession, validReset, type LocalSession,
 } from "./local-auth";
 import { signInProfile } from "./store";
+import { ensureUserAccess } from "./user-access";
 
 const SESSION = "ossd-session";
 const RESET = "ossd-recovery";
@@ -60,14 +61,21 @@ async function destination(user: User, locale?: Locale) {
   return profile.academicSetupPending ? "/academic-setup" : "/dashboard";
 }
 
+async function activeUser(user: User | null): Promise<User | null> {
+  if (!user) return null;
+  const access = await ensureUserAccess(user);
+  if (access.status !== "active") return null;
+  return { ...user, role: access.role };
+}
+
 export async function currentUser(): Promise<User | null> {
   if (localMode) {
     const raw = (await cookies()).get(SESSION)?.value;
-    return raw ? sessionUser(digest(raw)) : null;
+    return raw ? activeUser(await sessionUser(digest(raw))) : null;
   }
   const { data, error } = await (await authClient()).auth.getUser();
   if (error && (error.status ?? 0) >= 500) throw new HttpError(503, "Sign-in service unavailable.");
-  return data.user ? cloudUser(data.user) : null;
+  return activeUser(data.user ? cloudUser(data.user) : null);
 }
 
 export async function requireUser(request: Request) {
@@ -75,6 +83,18 @@ export async function requireUser(request: Request) {
   // The session is authoritative. A stale tab may still have a draft for another workspace.
   const expected = request.headers.get("x-ossd-workspace");
   if (!user || (expected && expected !== user.id)) throw new HttpError(401, "Sign in to continue.");
+  return user;
+}
+
+/**
+ * Server-side boundary for every /api/admin route and admin page. Access is
+ * read from user_access on each call; the role in the session is never trusted.
+ */
+export async function requireAdmin(request: Request) {
+  const user = await currentUser();
+  const expected = request.headers.get("x-ossd-workspace");
+  if (!user || (expected && expected !== user.id)) throw new HttpError(401, "Sign in to continue.");
+  if (user.role !== "admin") throw new HttpError(403, "Administrator access is required.");
   return user;
 }
 
@@ -176,7 +196,15 @@ export async function callback(url: URL) {
       : await auth.verifyOtp({ token_hash: tokenHash!, type: reset ? "recovery" : "email" });
     if (error || !data.session) return expired;
     if ("redirectType" in data && data.redirectType === "recovery") reset = true;
-    if (!reset) return destination(cloudUser(data.session.user));
+    if (!reset) {
+      const candidate = cloudUser(data.session.user);
+      const access = await ensureUserAccess(candidate);
+      if (access.status !== "active") {
+        await (await authClient()).auth.signOut({ scope: "local" });
+        return "/login?disabled=1";
+      }
+      return destination(candidate);
+    }
   }
   return "/login?reset=1";
 }
@@ -186,8 +214,11 @@ async function localLogin(email: string, password: string) {
   const [salt, hash] = String(row?.password_hash || `${random()}:${"0".repeat(128)}`).split(":");
   const actual = await derive(password, salt);
   if (!row || !/^[a-f0-9]{128}$/.test(hash) || !timingSafeEqual(actual, Buffer.from(hash, "hex"))) throw invalidLogin();
+  const candidate: User = { id: row.id, name: row.name, email, guest: false };
+  const access = await ensureUserAccess(candidate);
+  if (access.status !== "active") throw new HttpError(403, "This account has been disabled. Contact an administrator.");
   await signIn(session => startLocalSession(row, digest(`login:${email}`), session));
-  return { id: row.id, name: row.name, email, guest: false };
+  return candidate;
 }
 
 async function localRegister(email: string, password: string, name: string, locale?: Locale) {
@@ -196,6 +227,7 @@ async function localRegister(email: string, password: string, name: string, loca
   const hash = await encode(password);
   const account = { id, name, email, guest: false };
   await signIn(session => createLocalAccount(account, hash, !!user?.guest, session, locale));
+  await ensureUserAccess(account);
 }
 
 export async function authenticate(action: string, input: Record<string, unknown>, url: URL) {
@@ -232,7 +264,13 @@ export async function authenticate(action: string, input: Record<string, unknown
     if (localMode) return { redirect: await destination(await localLogin(email, password), locale) };
     const { data, error } = await (await authClient()).auth.signInWithPassword({ email, password });
     if (error || !data.session) throw invalidLogin();
-    return { redirect: await destination(cloudUser(data.session.user), locale) };
+    const candidate = cloudUser(data.session.user);
+    const access = await ensureUserAccess(candidate);
+    if (access.status !== "active") {
+      await (await authClient()).auth.signOut({ scope: "local" });
+      throw new HttpError(403, "This account has been disabled. Contact an administrator.");
+    }
+    return { redirect: await destination(candidate, locale) };
   }
   const name = z.string().trim().min(1).max(180).default("Student").parse(input.name);
   if (localMode) {
@@ -247,5 +285,7 @@ export async function authenticate(action: string, input: Record<string, unknown
   });
   if (error) throw new HttpError(400, error.message);
   if (!data.session) return { message: "Check your email to confirm your account, then sign in." };
-  return { redirect: await destination({ ...cloudUser(data.session.user), signupLocale }) };
+  const registered = { ...cloudUser(data.session.user), signupLocale };
+  await ensureUserAccess(registered);
+  return { redirect: await destination(registered) };
 }

@@ -78,6 +78,7 @@ export const profileSchema = z.object({
   weeklyGoal: z.number().min(0).max(168).default(10),
   aiEnabled: z.boolean().default(false),
   aiDocuments: z.boolean().default(false),
+  aiGrades: z.boolean().default(false),
   aiLanguage: z.enum(["Standard English","Beginner English","Chinese Explanation"]).default("Standard English"),
   reminders: z.boolean().default(true),
   readNotifications: z.array(z.string().max(150)).max(2000).default([]),

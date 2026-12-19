@@ -17,6 +17,8 @@ const terms: Record<string, string> = {
   Arts: "艺术", Business: "商科", Technology: "技术", "Computer Science": "计算机科学",
   "Social Science": "社会科学", French: "法语", "Physical Education": "体育",
   Geography: "地理", History: "历史", "Career Studies": "职业规划", Civics: "公民教育",
+  Languages: "其他语言", "ESL / ELD": "ESL / ELD", "By level": "按级别",
+  "Interdisciplinary Studies": "跨学科研究", "Indigenous Studies": "原住民研究",
 };
 
 export function term(t: Translate, value: string) {
@@ -44,12 +46,13 @@ export function Tag({ value, tone }: { value: string; tone?: Tone }) {
   return <span style={toneStyle(tone ?? tones[value] ?? "muted")} className="acad-tag">{term(t, value)}</span>;
 }
 
-export function Metric({ label, value, icon: Icon, tone }: {
-  label: string; value: ReactNode; icon: LucideIcon; tone: Tone;
+export function Metric({ label, value, icon: Icon, tone, hint }: {
+  label: string; value: ReactNode; icon: LucideIcon; tone: Tone; hint?: ReactNode;
 }) {
   return <div className="acad-stat" style={toneStyle(tone)}>
     <span><Icon size={17} />{label}</span>
     <strong>{value}</strong>
+    {hint && <small className="acad-stat-hint">{hint}</small>}
   </div>;
 }
 
