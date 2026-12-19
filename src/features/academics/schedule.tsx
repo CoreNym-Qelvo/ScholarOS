@@ -28,6 +28,7 @@ const plugins = [dayGrid, timeGrid, list, interaction];
 const eventColor: Record<string, string> = {
   Exam: "#ffc39b", Quiz: "#fbe196", "Study Session": "#98e1c8", "Study Task": "#9fd5f6",
   "Personal Event": "#ffbcd6",
+  "University Application Deadline": "#c6dd90",
 };
 
 export default function Schedule({ items, onCreate, onSelect, onMove }: {
@@ -60,8 +61,9 @@ export default function Schedule({ items, onCreate, onSelect, onMove }: {
   const events = items.map(item => ({
     id: item.id,
     title: [courseNames.get(item.courseId || ""), item.title].filter(Boolean).join(" · "),
-    start: localInput(item.start, tz),
-    end: item.end ? localInput(item.end, tz) : undefined,
+    start: item.start.length === 10 ? item.start : localInput(item.start, tz),
+    end: item.end?.length === 10 ? item.end : item.end ? localInput(item.end, tz) : undefined,
+    allDay: item.start.length === 10,
     editable: item.kind !== "session",
     durationEditable: !!item.end && item.kind !== "session",
     color: eventColor[item.type] ?? "#cfbcfd",
@@ -71,9 +73,15 @@ export default function Schedule({ items, onCreate, onSelect, onMove }: {
   async function move({ event, revert }: { event: EventApi; revert: () => void }) {
     const item = event.extendedProps.item as ScheduleItem;
     if (!event.start || item.kind === "session") return revert();
+    if (event.allDay !== (item.start.length === 10)) return revert();
     const wallStart = event.start.toISOString().slice(0, 16);
     const wallEnd = item.end && event.end ? event.end.toISOString().slice(0, 16) : undefined;
     try {
+      if (event.allDay) {
+        if (!wallEnd) return revert();
+        await onMove(item, wallStart.slice(0,10), wallEnd.slice(0,10));
+        return;
+      }
       const start = toUTC(wallStart, tz);
       const end = wallEnd ? toUTC(wallEnd, tz) : undefined;
       if (localInput(start, tz) !== wallStart || (end && (localInput(end, tz) !== wallEnd || end <= start))) {
@@ -100,7 +108,7 @@ export default function Schedule({ items, onCreate, onSelect, onMove }: {
         initialDate={initialDate} initialView={initialDate ? "timeGridDay" : "dayGridMonth"}
         timeZone="UTC" now={() => localInput(new Date().toISOString(), tz)} firstDay={1}
         locale={data.profile.locale.startsWith("zh") ? zhCN : "en"} height={view.startsWith("timeGrid") ? 650 : "auto"}
-        slotDuration="00:30:00" scrollTime="07:00:00" nowIndicator allDaySlot={false}
+        slotDuration="00:30:00" scrollTime="07:00:00" nowIndicator allDaySlot={events.some(event => event.allDay)}
         defaultTimedEventDuration="00:01:00" eventMinHeight={20}
         fixedWeekCount={false} dayMaxEvents={compact ? 0 : 3} eventDisplay="block" displayEventEnd={false}
         moreLinkText={n => compact ? `${n}` : t(`+${n} more`,`另有 ${n} 项`)}

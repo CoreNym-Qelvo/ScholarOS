@@ -160,6 +160,11 @@
 .acad-graduation-plan { border-bottom: 1px solid var(--line); padding-bottom: 16px; }
 .acad-graduation-plan .acad-link { font-weight: 560; gap: 7px; }
 .acad-graduation-plan .acad-link svg { color: var(--mint); }
+.graduation-advice-results :is(ol, ul) { padding-inline-start: 22px; }
+.graduation-advice-results ol { list-style: decimal; }
+.graduation-advice-results ul { list-style: disc; }
+.graduation-advice-results li + li { margin-top: 10px; }
+.graduation-advice-results li p { margin-top: 4px; }
 .acad-semesters .acad-data { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .acad-semesters .acad-data > div { display: flex; flex-direction: column; }
 .acad-semesters dt { overflow-wrap: anywhere; }
@@ -327,4 +332,28 @@
   .acad-assignments td.acad-title { flex: 0 0 100%; padding-right: 36px; max-width: 100%; }
   .acad-assignments td:last-child { position: absolute; top: 0; right: 0; }
   .acad-assignments tr + tr td:last-child { top: 14px; }
+}
+
+.smart-calendar-toolbar { justify-content: space-between; }
+.smart-calendar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.smart-calendar-form > p, .smart-calendar-settings p { margin: 0; }
+.smart-calendar-form .acad-warn, .smart-calendar-settings .acad-warn { color: var(--red); }
+.smart-calendar-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
+.smart-calendar-hours, .smart-calendar-days { display: grid; gap: 9px; }
+.smart-calendar-hours { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.smart-calendar-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.smart-calendar-days input, .smart-calendar-hours input, .smart-calendar-hours select { min-width: 0; width: 100%; }
+.smart-calendar-caption { display: flex; align-items: center; gap: 6px; margin: 18px 0 9px; color: var(--muted); font-size: 13px; }
+.smart-calendar-ai { margin-top: 16px; align-items: flex-start; }
+.smart-calendar-ai small, .smart-calendar-preview-day small { display: block; margin-top: 4px; }
+.smart-calendar-preview { max-height: min(42vh, 410px); overflow: auto; }
+.smart-calendar-preview-day h3, .smart-calendar-settings h3 { font-size: 14px; margin: 0; }
+.smart-calendar-preview-day ul { list-style: none; padding: 0; margin: 7px 0 0; }
+.smart-calendar-preview-day li { display: flex; align-items: baseline; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.smart-calendar-preview-day li > span { min-width: 84px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.smart-calendar-preview-day strong { font-weight: 540; overflow-wrap: anywhere; }
+.smart-calendar-settings section { border-top: 1px solid var(--line); padding-top: 14px; gap: 10px; }
+.smart-calendar-settings h3 { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 520px) {
+  .smart-calendar-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

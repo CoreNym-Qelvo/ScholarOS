@@ -27,12 +27,16 @@ function utc(value: string) {
   return new Date(value).toISOString().replace(/[-:]|\.\d{3}/g, "");
 }
 
+function dateLine(property: string, value: string) {
+  return value.length === 10 ? `${property};VALUE=DATE:${value.replaceAll("-","")}` : `${property}:${utc(value)}`;
+}
+
 export function calendarFile(events: CalendarEvent[], generatedAt = new Date().toISOString()) {
   const stamp = utc(generatedAt);
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ScholarOS//Deadlines and Exams//EN", "CALSCALE:GREGORIAN"];
   for (const event of events) {
-    lines.push("BEGIN:VEVENT", `UID:${event.uid}`, `DTSTAMP:${stamp}`, `DTSTART:${utc(event.start)}`);
-    if (event.end) lines.push(`DTEND:${utc(event.end)}`);
+    lines.push("BEGIN:VEVENT", `UID:${event.uid}`, `DTSTAMP:${stamp}`, dateLine("DTSTART",event.start));
+    if (event.end) lines.push(dateLine("DTEND",event.end));
     lines.push(`SUMMARY:${escapeText(event.title)}`, "END:VEVENT");
   }
   lines.push("END:VCALENDAR");

@@ -9,4 +9,7 @@
 \ir 0002_ai_learning.sql
 \ir 0003_gradepilot.sql
 \ir 0004_admin_ai.sql
+\ir 0005_smart_calendar.sql
+\ir 0006_google_calendar_sync.sql
+\ir 0007_google_login.sql
 \ir local-grants.sql

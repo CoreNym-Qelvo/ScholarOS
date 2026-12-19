@@ -7,7 +7,7 @@ import { BookOpen, Check, Plus, Trash2 } from "lucide-react";
 import { Empty, Field, Modal } from "@/components/ui";
 import { courseCatalog, coursePathway, courseSubjects, lookupCourse, matchesCourse } from "@/lib/course-catalog";
 import { addDays, localInput, today, toUTC } from "@/lib/dates";
-import { assignmentStatuses, assignmentTypes, codeKey, courseColors as colors, courseStatuses, eventTypes, gradeLevels, schemas, type State } from "@/lib/model";
+import { assignmentStatuses, assignmentTypes, codeKey, courseColors as colors, courseStatuses, eventTypes, gradeLevels, schemas, studyDifficulties, type State } from "@/lib/model";
 import { useHub } from "@/lib/store";
 import { courseDefaults } from "./course-defaults";
 import { options, percent } from "./shared";
@@ -39,13 +39,18 @@ function defaults(data: State, kind: Kind, id?: string, courseId?: string, date?
     Object.assign(values,courseDefaults(data.profile,template));
   }
   if (kind === "grade") values.status = "Graded";
-  if (kind === "calendar") values.type = "Personal Event";
+  if (kind === "calendar") { values.type = "Personal Event"; values.allDay = "false"; }
   if (kind === "plan") values.type = "Study";
   const current = data[collections[kind]].find(item => item.id === id);
   if (current) {
     for (const [key, value] of Object.entries(current)) {
       values[key] = value == null ? "" : ["dueDate","startAt","endAt","submittedAt","gradedAt"].includes(key)
         ? localInput(String(value), tz) : String(value);
+    }
+    if ("allDay" in current && current.allDay) {
+      values.allDay = "true";
+      values.startAt = current.allDay.start;
+      values.endAt = current.allDay.end;
     }
   }
   return values;
@@ -155,8 +160,18 @@ function AssessmentFields({ form, assignment }: { form: Form; assignment: boolea
   return <>
     {assignment ? <>
       <Field label={t("Due date", "截止时间")}><input type="datetime-local" {...register("dueDate")} required /></Field>
+      <Field label={t("Calendar visibility", "日历显示")}><select {...register("calendarHidden")}>
+        <option value="false">{t("Show deadline", "显示截止时间")}</option>
+        <option value="true">{t("Hide deadline", "隐藏截止时间")}</option>
+      </select></Field>
       <Field label={t("Type", "类型")}><select {...register("type")}>{options(t, assignmentTypes)}</select></Field>
       <Field label={t("Priority", "优先级")}><select {...register("priority")}>{options(t, ["Low","Medium","High"])}</select></Field>
+      <Field label={t("Study difficulty", "学习难度")}><select {...register("difficulty")}>
+        <option value="">{t("Use priority", "按优先级估算")}</option>{options(t, studyDifficulties)}
+      </select></Field>
+      <Field label={t("Study time (minutes)", "预计学习时间（分钟）")}>
+        <input type="number" min={15} max={1440} placeholder={t("Estimate automatically", "自动估算")} {...register("studyMinutes")}/>
+      </Field>
     </> : <Field label={t("Category", "分类")}><input {...register("category")} maxLength={160} list="acad-categories" />
       <datalist id="acad-categories">{options(t, assignmentTypes)}</datalist>
     </Field>}
@@ -198,6 +213,7 @@ function AssessmentFields({ form, assignment }: { form: Form; assignment: boolea
 function ScheduleFields({ form, plan }: { form: Form; plan: boolean }) {
   const { t } = useHub();
   const { register, watch, setValue } = form;
+  const allDay = !plan && watch("allDay") === "true";
   return <>
     <Field label={t("Type","类型")} full={!plan}>
       <select {...register("type", {onChange:e => {
@@ -209,8 +225,19 @@ function ScheduleFields({ form, plan }: { form: Form; plan: boolean }) {
       </select>
     </Field>
     {plan && <Field label={t("Status", "状态")}><select {...register("status")}>{options(t,["Not Started","Completed"])}</select></Field>}
-    <Field label={t("Starts", "开始")}><input type="datetime-local" required {...register("startAt")} /></Field>
-    <Field label={t("Ends", "结束")}><input type="datetime-local" required {...register("endAt")} min={watch("startAt")} /></Field>
+    {!plan && <label className="row"><input type="checkbox" checked={allDay} onChange={e => {
+      const start = watch("startAt").slice(0,10), end = watch("endAt").slice(0,10);
+      if (!start || !end) return;
+      setValue("allDay", e.target.checked ? "true" : "false");
+      setValue("startAt", e.target.checked ? start : `${start}T09:00`);
+      setValue("endAt", e.target.checked ? end > start ? end : addDays(start,1) : `${end}T10:00`);
+    }}/>{t("All day", "全天")}</label>}
+    <Field label={t("Starts", "开始")}>
+      <input type={allDay ? "date" : "datetime-local"} required {...register("startAt")} value={watch("startAt")}/>
+    </Field>
+    <Field label={allDay ? t("End date (exclusive)", "结束日期（不含当天）") : t("Ends", "结束")}>
+      <input type={allDay ? "date" : "datetime-local"} required {...register("endAt")} value={watch("endAt")} min={watch("startAt")} />
+    </Field>
     <Field label={plan ? t("Study objective", "学习目标") : t("Description", "描述")} full>
       <textarea rows={3} {...register("description")} maxLength={16000}/>
     </Field>
@@ -224,13 +251,20 @@ function parseForm(kind: Kind, fields: Fields, data: State, t: Translate) {
     values[key] = fields[key] ? Number(fields[key]) : null;
   }
   values.estimated = fields.estimated === "true";
+  if (kind === "assignment") {
+    values.difficulty = fields.difficulty || null;
+    values.studyMinutes = fields.studyMinutes ? Number(fields.studyMinutes) : null;
+    values.calendarHidden = fields.calendarHidden === "true";
+  }
+  const allDay = kind === "calendar" && fields.allDay === "true";
+  if (kind === "calendar") values.allDay = allDay ? { start:fields.startAt, end:fields.endAt } : null;
   delete values.completedAt;
   const times = kind === "calendar" || kind === "plan" ? ["startAt", "endAt"]
     : kind === "assignment" ? ["dueDate"] : [];
   for (const key of times) {
-    const time = fields[key];
+    const time = allDay && fields[key] ? `${fields[key]}T00:00` : fields[key];
     values[key] = time ? toUTC(time,tz) : null;
-    if (time && localInput(String(values[key]),tz) !== time) throw new Error(t("Invalid local time.", "当前时区内的时间无效。"));
+    if (time && !allDay && localInput(String(values[key]),tz) !== time) throw new Error(t("Invalid local time.", "当前时区内的时间无效。"));
   }
   if (kind === "assignment" || kind === "grade") {
     if (reserved(data, fields.courseId, fields.id) + Number(values.weight) > 100.0000001) {

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { trackedGraduationRequirements } from "@/lib/graduation-policy";
 import { completedCoursePreview, importError, maxImportLength, maxImportRows } from "@/lib/completed-courses";
 import { elapsed, gradeItems, isDone } from "@/lib/metrics";
 import {
@@ -141,6 +142,12 @@ function checkLinks(state: State, item: AnyEntity, rules: typeof defaults) {
     const isCredit = item.requirementKey === "Electives" || rule.groups.some(g => g.name === item.requirementKey);
     if (!isCredit && !rule.other.includes(item.requirementKey)) throw invalid("Unknown graduation requirement.");
     if (!isCredit && item.courseIds.length) throw invalid("Only credit requirements accept courses.");
+    const tracked = trackedGraduationRequirements(rule);
+    if ((item.communityHours != null && item.requirementKey !== tracked.community?.requirement) ||
+        (item.literacyMethod != null && item.requirementKey !== tracked.literacy?.requirement) ||
+        ((item.onlineCredits != null || item.onlineOptOut) && item.requirementKey !== tracked.online?.requirement)) {
+      throw invalid("Use the matching graduation requirement for these details.");
+    }
     const allocated = new Set(state.graduation.filter(rec => rec.id !== item.id && rec.ruleId === item.ruleId)
       .flatMap(rec => rec.courseIds));
     if (new Set(item.courseIds).size !== item.courseIds.length || item.courseIds.some(id => allocated.has(id))) {

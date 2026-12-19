@@ -35,7 +35,7 @@ create table if not exists auth.users (
   password_hash text,
   created_at bigint not null,
   check (email = lower(email) and email <> ''),
-  check ((email is null) = (password_hash is null))
+  check ((email is null and password_hash is null) or email is not null)
 );
 
 create table if not exists auth.tokens (

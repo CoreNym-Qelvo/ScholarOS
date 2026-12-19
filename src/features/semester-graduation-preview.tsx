@@ -4,23 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { GraduationCap } from "lucide-react";
 import { api, useHub } from "@/lib/store";
+import { graduationLabels } from "./academics/graduation-center";
 import { previewGraduation } from "./academics/graduation-preview";
 import { type Rule } from "./academics/requirements";
 import { type SemesterDraft } from "./semester-options";
-
-const labels: Record<string, string> = {
-  English: "英语", Mathematics: "数学", Science: "科学",
-  "Technological education (Grade 9 or 10)": "技术教育（9 或 10 年级）",
-  "Canadian history": "加拿大历史", "Canadian geography": "加拿大地理",
-  Arts: "艺术", "Health and physical education": "健康与体育",
-  "French as a second language": "法语作为第二语言",
-  "Career studies": "职业规划", "Civics and citizenship": "公民教育",
-  "STEM-related course group": "STEM 课程组", "Group 1": "第 1 类课程",
-  "Group 2": "第 2 类课程", "Group 3": "第 3 类课程", Electives: "选修课",
-  "Literacy requirement": "读写能力要求", "40 hours of community involvement": "40 小时社区服务",
-  "2 online learning credits or exemption": "2 个在线学习学分或豁免",
-  "Financial literacy requirement": "财务素养要求",
-};
 
 export function SemesterGraduationPreview({ draft, setup, disabled }: {
   draft: SemesterDraft[]; setup: boolean; disabled?: boolean;
@@ -45,7 +32,7 @@ export function SemesterGraduationPreview({ draft, setup, disabled }: {
   const rule = rules?.find(item => item.id === data.profile.ruleId) ?? rules?.[0];
   const preview = rule && previewGraduation(data, draft, rule);
   const coveredByPlan = preview?.rows.filter(row => row.planned > 0 && row.remaining === 0) ?? [];
-  const label = (name: string) => t(name, labels[name] ?? name);
+  const label = (name: string) => t(name, graduationLabels[name] ?? name);
   const credit = (amount: number) => t(`${amount} ${amount === 1 ? "credit" : "credits"}`, `${amount} 学分`);
 
   return <section className="semester-graduation panel stack" aria-label={title}>

@@ -2,20 +2,23 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { BookOpen, CalendarRange, CheckCheck, ClipboardList, ExternalLink, GraduationCap, Pencil, Plus, Target } from "lucide-react";
+import { Bell, BookOpen, CalendarRange, CheckCheck, ClipboardList, ExternalLink, GraduationCap, Pencil, Plus, Target } from "lucide-react";
 import { Empty, Field, Loading, Modal, PageHeader } from "@/components/ui";
 import { api, useHub } from "@/lib/store";
 import { schemas } from "@/lib/model";
+import { addDays, formatDate, today } from "@/lib/dates";
+import { literacyMethods, trackedGraduationRequirements } from "@/lib/graduation-policy";
 import { AcademicProfile } from "./academics/academic-profile";
-import { audit, creditStatus, type Requirement, type Rule } from "./academics/requirements";
-import { semesterSummaries } from "./academics/semesters";
+import { creditStatus, type Requirement, type Rule } from "./academics/requirements";
+import { graduationCenter, graduationLabels } from "./academics/graduation-center";
+import { GraduationAdvisor } from "./academics/graduation-advisor";
 import { Metric, options, Progress, Tag, term } from "./academics/shared";
 import "./academics/academics.css";
 
 const number = (n: number) => +n.toFixed(4);
 
-function EditRequirement({ row, ruleId, assigned, close }: {
-  row: Requirement; ruleId: string; assigned: Map<string,string>; close: () => void;
+function EditRequirement({ row, rule, assigned, close }: {
+  row: Requirement; rule: Rule; assigned: Map<string,string>; close: () => void;
 }) {
   const { data, t, save, remove } = useHub();
   const [ids,setIds] = useState(row.courses.map(c => c.id));
@@ -24,11 +27,20 @@ function EditRequirement({ row, ruleId, assigned, close }: {
   const [error,setError] = useState("");
   const selected = data.courses.filter(c => ids.includes(c.id));
   const earned = selected.reduce((n,c)=>n+(c.status === "Completed" ? c.credits : 0),0);
+  const tracked = trackedGraduationRequirements(rule);
+  const community = tracked.community?.requirement === row.name ? tracked.community : undefined;
+  const literacy = tracked.literacy?.requirement === row.name;
+  const online = tracked.online?.requirement === row.name ? tracked.online : undefined;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
+    const amount = (key: string) => fields.get(key) ? Number(fields.get(key)) : null;
     const result = schemas.graduation.safeParse({
-      ruleId, requirementKey:row.name, courseIds:ids, notes:fields.get("notes"), verified:fields.has("verified"),
+      ruleId:rule.id, requirementKey:row.name, courseIds:ids, notes:fields.get("notes"), verified:fields.has("verified"),
+      communityHours:community ? amount("communityHours") : undefined,
+      literacyMethod:literacy ? fields.get("literacyMethod") || null : undefined,
+      onlineCredits:online ? amount("onlineCredits") : undefined,
+      onlineOptOut:online ? fields.has("onlineOptOut") : undefined,
       status:row.required === null ? fields.get("status") : needsReview ? "Needs Verification" : creditStatus(selected,row.required),
     });
     if (!result.success) return setError(t(result.error.issues[0].message,"请检查课程和毕业要求。"));
@@ -42,9 +54,30 @@ function EditRequirement({ row, ruleId, assigned, close }: {
       setBusy(false);
     }
   }
-  return <Modal title={row.name} onClose={close}>
+  return <Modal title={t(row.name, graduationLabels[row.name] ?? row.name)} onClose={close}>
     <form className="stack" onSubmit={submit}>
-      {row.required === null ? <Field label={t("Status","状态")}>
+      {community && <Field label={t("Approved community involvement hours", "学校认可的社区服务时数")}>
+        <input name="communityHours" type="number" min={0} max={10000} step="any"
+          defaultValue={row.record?.communityHours ?? ""} />
+      </Field>}
+      {literacy && <Field label={t("Literacy route", "读写能力完成方式")}>
+        <select name="literacyMethod" defaultValue={row.record?.literacyMethod ?? (!row.record && row.status === "Completed" ? "OLC4O" : "")}>
+          <option value="">{t("Select a route", "选择方式")}</option>
+          {literacyMethods.map(method => <option key={method} value={method}>
+            {method === "School-approved alternative" ? t(method, "学校认可的其他方式") : method}
+          </option>)}
+        </select>
+      </Field>}
+      {online && <>
+        <Field label={t("Approved online learning credits", "学校认可的在线学习学分")}>
+          <input name="onlineCredits" type="number" min={0} max={30} step="any"
+            defaultValue={row.record?.onlineCredits ?? ""} />
+        </Field>
+        <label className="row"><input name="onlineOptOut" type="checkbox" defaultChecked={row.record?.onlineOptOut}/>
+          {t("School has recorded an opt-out or exemption", "学校已登记退出或豁免")}
+        </label>
+      </>}
+      {row.required === null ? <Field label={community || online ? t("School verification or recorded status","学校核实或已有状态") : t("Status","状态")}>
         <select name="status" defaultValue={row.status} onChange={e => setNeedsReview(e.target.value === "Needs Verification")}>
           {options(t,["Not Started","In Progress","Completed","Needs Verification"])}
         </select>
@@ -110,16 +143,44 @@ function GraduationTracker({rules}: {rules: Rule[]}) {
   const { data,t,update } = useHub();
   const [editing,edit] = useState<Requirement | null>(null);
   const rule = rules.find(r => r.id === data.profile.ruleId) || rules[0];
-  const { mandatory, electives, other, assignments, compulsory, completed, remaining } = audit(data,rule);
+  const overview = graduationCenter(data, rule);
+  const { current, semesters, creditGaps, otherGaps, other, assignments } = overview;
+  const mandatory = overview.creditRows.slice(0, -1);
+  const electives = overview.creditRows.at(-1)!;
+  const compulsory = mandatory.reduce((sum,row) => sum + row.earned,0);
+  const tracked = trackedGraduationRequirements(rule);
+  const label = (name: string) => t(name, graduationLabels[name] ?? name);
+  const expected = data.profile.expectedGraduation;
+  const day = today(data.profile.timezone);
+  const date = (value: string) => formatDate(value,data.profile.timezone,data.profile.locale,{dateStyle:"long"});
+  const pathwayConfirmed = data.profile.ruleId === rule.id;
+  function detail(row: Requirement) {
+    if (row.name === tracked.community?.requirement && (row.record?.communityHours != null || row.status === "Not Started")) {
+      const hours = row.record?.communityHours ?? 0;
+      return t(`${hours} / ${tracked.community.hours} hours`, `${hours} / ${tracked.community.hours} 小时`);
+    }
+    if (row.name === tracked.online?.requirement) {
+      if (row.record?.onlineOptOut) return t("Opt-out or exemption recorded", "已登记退出或豁免");
+      if (row.record?.onlineCredits != null || row.status === "Not Started") {
+        const credits = row.record?.onlineCredits ?? 0;
+        return t(`${credits} / ${tracked.online.credits} credits`, `${credits} / ${tracked.online.credits} 学分`);
+      }
+    }
+    if (row.name === tracked.literacy?.requirement) {
+      const method = row.record?.literacyMethod ?? (!row.record && row.status === "Completed" ? "OLC4O" : "");
+      return method === "School-approved alternative" ? t(method, "学校认可的其他方式") : method;
+    }
+    return "";
+  }
   const mandatoryCredits = rule.groups.reduce((n,g) => n+g.credits,0);
-  const semesters = semesterSummaries(data.profile.semesterPlan,data.courses);
   const planned = number(semesters.reduce((sum,term) => sum + term.targetCredits,0));
   const earned = number(semesters.reduce((sum,term) => sum + term.completed,0));
   function checklist(items: Requirement[]) {
     return <div className="acad-list">{items.map(row => <div key={row.name} className="acad-requirement">
       <div>
-        <button className="acad-link" onClick={() => edit(row)}>{row.name}</button>
+        <button className="acad-link" disabled={!pathwayConfirmed} onClick={() => edit(row)}>{label(row.name)}</button>
         <div className="acad-hint">
+          {detail(row)}
           {row.courses.length > 0 && row.courses.map(c=>c.code).join(", ")}
           {row.record?.verified && <span className="acad-verified"><CheckCheck size={14}/>{t("Checked","已核实")}</span>}
         </div>
@@ -129,14 +190,17 @@ function GraduationTracker({rules}: {rules: Rule[]}) {
         <span>{number(row.earned)} / {row.required}</span>
         <Progress value={row.earned*100/row.required}/>
       </div>}
-      <Tag value={row.status}/>
-      <button title={t(`Edit ${row.name}`,`编辑 ${row.name}`)} className="icon-btn" onClick={() => edit(row)}><Pencil size={15}/></button>
+      <Tag value={row.required === null || row.status === "Needs Verification" ? row.status
+        : row.earned >= row.required ? "Completed" : row.earned > 0 || row.status === "In Progress" ? "In Progress" : "Not Started"}/>
+      <button title={t(`Edit ${row.name}`,`编辑 ${label(row.name)}`)} className="icon-btn"
+        disabled={!pathwayConfirmed} onClick={() => edit(row)}><Pencil size={15}/></button>
     </div>)}</div>;
   }
   return <div className="acad stack">
-    <PageHeader title={t("Graduation Tracker","毕业进度")}>
-      <select value={rule.id} aria-label={t("Graduation pathway","毕业路径")}
-        onChange={e => void update({ruleId:e.target.value}).catch(() => {})}>
+    <PageHeader title={t("Graduation Center","毕业管理中心")}>
+      <select value={pathwayConfirmed ? rule.id : ""} aria-label={t("Graduation pathway","毕业路径")}
+        onChange={e => { edit(null); void update({ruleId:e.target.value}).catch(() => {}); }}>
+        {!pathwayConfirmed && <option value="" disabled>{t("Choose your Grade 9 entry cohort","请选择 9 年级入学届别")}</option>}
         {rules.map(r=><option key={r.id} value={r.id}>{r.pathway}</option>)}
       </select>
     </PageHeader>
@@ -161,19 +225,46 @@ function GraduationTracker({rules}: {rules: Rule[]}) {
       </a>
     </div>
     <div className="acad-metrics">
-      <Metric label={t("Credits earned","已获学分")} tone="mint" value={`${number(completed)} / ${rule.requiredCredits}`} icon={GraduationCap}/>
+      <Metric label={t("Credits earned","已获学分")} tone="mint" value={`${number(current.earned)} / ${rule.requiredCredits}`} icon={GraduationCap}/>
       <Metric label={t("Compulsory","必修学分")} tone="blue" value={`${number(compulsory)} / ${mandatoryCredits}`} icon={BookOpen}/>
       <Metric label={t("Electives","选修学分")} tone="lilac" value={`${number(electives.earned)} / ${rule.electives}`} icon={ClipboardList}/>
-      <Metric label={t("Credits left","待修学分")} tone="peach" value={number(Math.max(0,rule.requiredCredits-completed))} icon={Target}/>
+      <Metric label={t("Credits still needed","仍缺学分")} tone="peach" value={number(current.remaining)} icon={Target}/>
     </div>
     <div className="between acad-hint">
       <span>{t("Credits applied to requirements","已计入毕业要求的学分")}</span>
-      <strong>{number(rule.requiredCredits - remaining)} / {rule.requiredCredits}</strong>
+      <strong>{number(compulsory + electives.earned)} / {rule.requiredCredits}</strong>
     </div>
-    <Progress value={(rule.requiredCredits - remaining)*100/rule.requiredCredits}/>
-    <p className="acad-hint">{t("Personal progress only. Confirm your pathway and graduation eligibility with your school.",
-      "仅用于个人进度管理。请与学校核实适用路径和毕业资格。")}</p>
-    <section className="panel stack">
+    <Progress value={(compulsory + electives.earned)*100/rule.requiredCredits}/>
+    <section className="panel stack" aria-label={t("Graduation check","毕业条件检查")}>
+      <h2 className="row"><Bell size={18}/>{t("Graduation check","毕业条件检查")}</h2>
+      {!expected && <div className="between acad-toolbar">
+        <p>{t("No expected graduation date set","尚未设定预计毕业日期")}</p>
+        <Link className="btn small" href="/settings?tab=academic">{t("Set expected date","设置预计时间")}</Link>
+      </div>}
+      {overview.estimatedCourseEnd && <p className="muted">{t(
+        `The last course needed in your saved plan ends on ${date(overview.estimatedCourseEnd)}.`,
+        `已保存规划中的课程预计最晚在 ${date(overview.estimatedCourseEnd)} 完成。`)}</p>}
+      {!pathwayConfirmed && <p className="acad-warn">{t("Select the year you entered Grade 9 to confirm the applicable rules.",
+        "请选择你开始读 9 年级的届别，确认适用的毕业规则。")}</p>}
+      {expected && !overview.ready && expected <= addDays(day,30) && <p className="acad-warn">{expected < day
+        ? t("Your target date has passed and some requirements are still open.", "预计日期已过，仍有毕业条件待完成。")
+        : t("Your target date is within 30 days and some requirements are still open.", "距离预计毕业日期不到 30 天，仍有毕业条件待完成。")}</p>}
+      {pathwayConfirmed && overview.ready ? <p>{t("Your records cover the tracked requirements. Confirm your graduation with your school.",
+        "当前记录已覆盖所追踪的要求，请向学校确认毕业资格。")}</p> : <>
+        {!!(creditGaps.length || current.remaining) && <p>{t(
+          `${number(current.remaining)} credits still needed across ${creditGaps.length} credit requirements to check.`,
+          `仍缺 ${number(current.remaining)} 学分，有 ${creditGaps.length} 项学分要求待检查。`)} <a className="acad-link" href="#graduation-credits">
+            {t("View credit requirements","查看学分要求")}</a></p>}
+        {!!otherGaps.length && <div className="actions">{otherGaps.map(row => <button key={row.name} className="btn small" disabled={!pathwayConfirmed} onClick={() => edit(row)}>
+          {label(row.name)}<Pencil size={13}/>
+        </button>)}</div>}
+      </>}
+      {!!current.review.length && <p className="muted">{t("Check the placement of these courses with your school","请与学校核实以下课程的学分归属")} · {current.review.join(", ")}</p>}
+      <p className="acad-hint">{t("Course placements are estimates unless confirmed with your school.",
+        "课程归类为规划估算，请以学校确认的毕业记录为准。")}</p>
+    </section>
+    <GraduationAdvisor key={rule.id} pathwayConfirmed={pathwayConfirmed}/>
+    <section className="panel stack" id="graduation-credits">
       <h2>{t("Compulsory credits","必修学分")}</h2>
       {checklist(mandatory)}
     </section>
@@ -185,6 +276,6 @@ function GraduationTracker({rules}: {rules: Rule[]}) {
       <h2>{t("Other requirements","其他毕业要求")}</h2>
       {checklist(other)}
     </section>
-    {editing && <EditRequirement row={editing} ruleId={rule.id} assigned={assignments} close={() => edit(null)}/>}
+    {editing && <EditRequirement row={editing} rule={rule} assigned={assignments} close={() => edit(null)}/>}
   </div>;
 }

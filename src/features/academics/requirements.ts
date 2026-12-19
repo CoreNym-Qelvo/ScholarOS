@@ -1,8 +1,8 @@
 import { credits } from "@/lib/metrics";
-import type { Course, GraduationRecord, State } from "@/lib/model";
-import type rules from "@/lib/rules.json";
+import { trackedGraduationRequirements, type GraduationRule } from "@/lib/graduation-policy";
+import { codeKey, type Course, type GraduationRecord, type State } from "@/lib/model";
 
-export type Rule = typeof rules[number];
+export type Rule = GraduationRule;
 export type Requirement = {
   name: string;
   required: number | null;
@@ -18,6 +18,27 @@ export function creditStatus(courses: Course[], required: number): GraduationRec
   return earned > 0 || courses.some(c => c.status === "In Progress") ? "In Progress" : "Not Started";
 }
 
+export function otherRequirementStatus(
+  name: string, rule: Rule, record?: GraduationRecord, courses: Course[] = [],
+): GraduationRecord["status"] {
+  const tracked = trackedGraduationRequirements(rule);
+  if (record?.status === "Needs Verification") return record.status;
+  if (name === tracked.community?.requirement && record?.communityHours != null) {
+    return record.communityHours >= tracked.community.hours ? "Completed" : record.communityHours > 0 ? "In Progress" : "Not Started";
+  }
+  if (name === tracked.online?.requirement) {
+    if (record?.onlineOptOut) return "Completed";
+    if (record?.onlineCredits != null) {
+      return record.onlineCredits >= tracked.online.credits ? "Completed" : record.onlineCredits > 0 ? "In Progress" : "Not Started";
+    }
+  }
+  if (name === tracked.literacy?.requirement && !record &&
+      courses.some(course => /^OLC4O[A-Z0-9]?$/.test(codeKey(course.code)) && course.status === "Completed" && course.credits > 0)) {
+    return "Completed";
+  }
+  return record?.status ?? "Not Started";
+}
+
 export function audit(data: State, rule: Rule) {
   const records = data.graduation.filter(r => r.ruleId === rule.id);
   const assignments = new Map<string,string>();
@@ -28,7 +49,8 @@ export function audit(data: State, rule: Rule) {
     for (const course of courses) assignments.set(course.id,name);
     const earned = courses.filter(c => c.status === "Completed").reduce((n,c) => n+c.credits,0);
     const stored = record?.status ?? "Not Started";
-    const status = required === null || stored === "Needs Verification" ? stored : creditStatus(courses,required);
+    const status = required === null ? otherRequirementStatus(name,rule,record,data.courses)
+      : stored === "Needs Verification" ? stored : creditStatus(courses,required);
     return { name, required, earned, courses, status, record };
   }
   const mandatory = rule.groups.map(g=>requirement(g.name,g.credits));

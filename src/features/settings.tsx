@@ -11,6 +11,7 @@ import { api, useHub } from "@/lib/store";
 import { profileSchema, type Profile } from "@/lib/model";
 import { AcademicFields, profileError } from "./academic-profile";
 import { SemesterPlanner } from "./semester-planner";
+import { LegalLinks } from "./legal";
 import "./personal.css";
 
 export default function Settings(){
@@ -122,9 +123,15 @@ export default function Settings(){
           "The AI service is configured by an administrator in Admin Panel → AI Management. You can still enable your own AI consent below; you will be notified when a model is available.",
           "AI 服务由管理员在“管理后台 → AI 管理”中配置。你仍可在下方开启自己的 AI 授权；模型可用后会正常生效。"
         )}</p>}
-        <label className="row"><input type="checkbox" checked={draft.aiEnabled} onChange={e=>change({aiEnabled:e.target.checked,aiDocuments:e.target.checked&&draft.aiDocuments,aiGrades:e.target.checked&&draft.aiGrades})}/>{t("Allow questions to be sent to the AI provider","允许向 AI 服务商发送问题")}</label>
+        <label className="row"><input type="checkbox" checked={draft.aiEnabled} onChange={e=>change({
+          aiEnabled:e.target.checked,aiDocuments:e.target.checked&&draft.aiDocuments,
+          aiGrades:e.target.checked&&draft.aiGrades,aiGraduation:e.target.checked&&draft.aiGraduation,
+        })}/>{t("Allow questions to be sent to the AI provider","允许向 AI 服务商发送问题")}</label>
         <label className="row"><input type="checkbox" checked={draft.aiDocuments} disabled={!draft.aiEnabled} onChange={e=>change({aiDocuments:e.target.checked})}/>{t("Share selected study materials and notes with the AI provider","与 AI 服务商共享选定的资料和笔记")}</label>
         <label className="row"><input type="checkbox" checked={draft.aiGrades} disabled={!draft.aiEnabled} onChange={e=>change({aiGrades:e.target.checked})}/>{t("Allow AI to read my GradePilot grades, goals and assessment history","允许 AI 读取我的 GradePilot 成绩、目标与考核记录")}</label>
+        <label className="row"><input type="checkbox" checked={draft.aiGraduation} disabled={!draft.aiEnabled} onChange={e=>change({aiGraduation:e.target.checked})}/>
+          {t("Share grades, graduation progress and semester plans with the AI Graduation Advisor",
+            "允许 AI 毕业顾问使用成绩、毕业进度和学期规划")}</label>
         <Field label={t("Explanation language","讲解语言")}><select value={draft.aiLanguage} onChange={e=>change({aiLanguage:e.target.value as Profile["aiLanguage"]})}>
           {profileSchema.shape.aiLanguage.unwrap().options.map((v,i)=><option value={v} key={v}>{t(v,["标准英语","基础英语","中文讲解"][i])}</option>)}</select></Field>
       </>}
@@ -136,13 +143,17 @@ export default function Settings(){
           <button type="button" className={draft.theme==="dark"?"active":""} onClick={()=>change({theme:"dark"})}><Moon size={15}/>{t("Dark","深色")}</button>
           <button type="button" className={draft.theme==="light"?"active":""} onClick={()=>change({theme:"light"})}><Sun size={15}/>{t("Light","浅色")}</button>
         </div>
-        <label className="row"><input type="checkbox" checked={draft.reminders} onChange={e=>change({reminders:e.target.checked})}/>{t("Assignment reminders (3 days, 1 day and due date)","作业提醒（提前三天、一天及当天）")}</label>
+        <label className="row"><input type="checkbox" checked={draft.reminders} onChange={e=>change({reminders:e.target.checked})}/>
+          {t("Assignment and graduation reminders","作业及毕业提醒")}</label>
       </>}
       <div className="actions">
         {saved && <span className="settings-saved" role="status">{t("Settings saved.","设置已保存。")}</span>}
         <button className="btn primary" disabled={busy}><Check size={16}/>{t("Save changes","保存更改")}</button>
       </div>
     </form>}
-    {tab==="profile" && <div className="actions"><button className="btn danger" onClick={deleteAccount}><Trash2 size={15}/>{t("Delete account","删除账号")}</button></div>}
+    {tab==="profile" && <>
+      <div className="actions"><button className="btn danger" onClick={deleteAccount}><Trash2 size={15}/>{t("Delete account","删除账号")}</button></div>
+      <LegalLinks locale={p.locale} className="settings-legal"/>
+    </>}
   </div>;
 }

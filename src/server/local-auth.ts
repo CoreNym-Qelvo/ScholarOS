@@ -99,10 +99,53 @@ export async function createLocalAccount(
 }
 
 export async function accountByEmail(email: string): Promise<Account | null> {
+  const row = await accountRecordByEmail(email);
+  return row?.password_hash ? { id: row.id, name: row.name, password_hash: row.password_hash } : null;
+}
+
+export async function accountRecordByEmail(email: string) {
   const row = localPostgres
-    ? (await pg().execute(sql`select id, name, password_hash from auth.users where email = ${email}`))[0]
-    : sqlite().prepare("SELECT id, name, password_hash FROM accounts WHERE email = ?").get(email);
-  return row?.password_hash ? { id: String(row.id), name: String(row.name), password_hash: String(row.password_hash) } : null;
+    ? (await pg().execute(sql`select id, name, email, password_hash from auth.users where email = ${email}`))[0]
+    : sqlite().prepare("SELECT id, name, email, password_hash FROM accounts WHERE email = ?").get(email);
+  return row ? {
+    id: String(row.id), name: String(row.name), email: String(row.email || ""),
+    password_hash: row.password_hash ? String(row.password_hash) : null,
+  } : null;
+}
+
+export async function accountByGoogleSub(googleSub: string) {
+  const row = localPostgres
+    ? (await pg().execute(sql`select u.id, u.name, u.email from google_identities g
+        join auth.users u on u.id = g.user_id where g.google_sub = ${googleSub}`))[0]
+    : sqlite().prepare(`SELECT a.id, a.name, a.email FROM google_identities g
+        JOIN accounts a ON a.id = g.user_id WHERE g.google_sub = ?`).get(googleSub);
+  return row ? { id: String(row.id), name: String(row.name), email: String(row.email || "") } : null;
+}
+
+export async function linkGoogleIdentity(userId: string, googleSub: string, email: string) {
+  if (localPostgres) {
+    await pg().execute(sql`insert into google_identities (user_id, google_sub, email)
+      values (${userId}, ${googleSub}, ${email})
+      on conflict (user_id) do update set google_sub = excluded.google_sub, email = excluded.email`);
+    return;
+  }
+  sqlite().prepare(`INSERT INTO google_identities(user_id, google_sub, email) VALUES(?,?,?)
+    ON CONFLICT(user_id) DO UPDATE SET google_sub = excluded.google_sub, email = excluded.email`)
+    .run(userId, googleSub, email);
+}
+
+export async function startLocalSessionById(id: string, session: LocalSession) {
+  if (localPostgres) {
+    return pg().transaction(async tx => {
+      const [row] = await tx.execute(sql`select id from auth.users where id = ${id} and email is not null for update`);
+      if (!row) throw invalidLogin();
+      await pgSession(tx, id, session);
+    });
+  }
+  atomic(db => {
+    if (!db.prepare("SELECT 1 FROM accounts WHERE id = ? AND email IS NOT NULL").get(id)) throw invalidLogin();
+    sqliteSession(id, session);
+  });
 }
 
 export async function startLocalSession(account: Account, attemptKey: string, session: LocalSession) {

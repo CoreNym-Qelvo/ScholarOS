@@ -25,7 +25,7 @@ export const navItems=[
   {key:"notes",en:"Notes",zh:"笔记"},
   {key:"esl",en:"ESL Center",zh:"英语中心"},
   {key:"contributions",en:"Contributions",zh:"学习贡献"},
-  {key:"graduation",en:"Graduation",zh:"毕业进度"},
+  {key:"graduation",en:"Graduation Center",zh:"毕业管理中心"},
   {key:"analytics",en:"Analytics",zh:"数据分析"},
   {key:"settings",en:"Settings",zh:"设置"},
 ] as const;

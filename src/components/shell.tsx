@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, BookOpen, CalendarDays, ClipboardCheck, GraduationCap, Timer, CalendarRange, FolderOpen, BrainCircuit, Sparkles, NotebookPen, Languages, ChartColumn, Settings2, Grid2X2, PanelLeft, Search, Bell, X, Menu, BookMarked, ChevronDown, LogOut, CheckCheck, Sun, Moon, UserRound, CircleUserRound, ArrowUpRight, Target } from "lucide-react";
+import { LayoutDashboard, BookOpen, CalendarDays, ClipboardCheck, GraduationCap, Timer, CalendarRange, FolderOpen, BrainCircuit, Sparkles, NotebookPen, Languages, ChartColumn, Settings2, Grid2X2, PanelLeft, Search, Bell, X, Menu, BookMarked, ChevronDown, LogOut, CheckCheck, Sun, Moon, UserRound, CircleUserRound, ArrowUpRight, Target, Shield, FileText } from "lucide-react";
 import { api, useHub } from "@/lib/store";
 import { pageTitle } from "@/lib/brand";
 import { navItems } from "@/lib/navigation";
@@ -76,6 +76,7 @@ export function Shell({children}:{children:ReactNode}){
   const [ready,setReady]=useState(false);
   const [switching,setSwitching]=useState(false);
   const [menu,setMenu]=useState("");
+  const [graduationAttention,setGraduationAttention]=useState(false);
   const {data,user,t,dialog,update,toast,ask}=useHub();
   const {profile:p}=data;
   const path=usePathname();
@@ -84,6 +85,22 @@ export function Shell({children}:{children:ReactNode}){
   const reminders=p.reminders?data.assignments.filter(a=>!isDone(a) && [0,1,3].some(n=>addDays(now,n)===dayKey(a.dueDate,p.timezone))).sort((a,b)=>a.dueDate.localeCompare(b.dueDate)):[];
   const key=(id:string)=>`${id}:${now}`;
   const unread=reminders.filter(a=>!p.readNotifications.includes(key(a.id)));
+  const graduationDue=!!(p.reminders&&p.expectedGraduation&&p.expectedGraduation<=addDays(now,30));
+  const graduationKey=key(`graduation:${p.expectedGraduation}`);
+  const graduationReminder=graduationDue&&graduationAttention;
+  const graduationUnread=graduationReminder&&!p.readNotifications.includes(graduationKey);
+  const unreadKeys=[...unread.map(a=>key(a.id)),...(graduationUnread?[graduationKey]:[])];
+  function markRead(ids:string[]){
+    return update({readNotifications:[...new Set([...p.readNotifications,...ids])].slice(-2000)}).catch(()=>{});
+  }
+  useEffect(()=>{
+    let active=true;
+    if(graduationDue) api<{needsAttention:boolean}>("graduation/check",undefined,"GET",user.id)
+      .then(result=>{if(active)setGraduationAttention(result.needsAttention);})
+      .catch(()=>{if(active)setGraduationAttention(false);});
+    else setGraduationAttention(false);
+    return ()=>{active=false;};
+  },[data.courses,data.graduation,graduationDue,p.expectedGraduation,p.ruleId,user.id]);
   const toggle=()=>update({theme:p.theme==="dark"?"light":"dark"}).catch(()=>{});
   useEffect(()=>{document.title=pageTitle(page[p.locale]);},[page,p.locale]);
   useEffect(()=>{
@@ -120,7 +137,7 @@ export function Shell({children}:{children:ReactNode}){
             update({locale}).catch(()=>{}).finally(()=>setSwitching(false));
           }}/>
           <Tip label={t("Switch theme","切换主题")}><button className="icon-btn theme-toggle" aria-label={t("Switch theme","切换主题")} onClick={toggle}>{p.theme==="dark"?<Sun size={19}/>:<Moon size={19}/>}</button></Tip>
-          <Tip label={t("Notifications","通知")}><button className="icon-btn bell" aria-label={t("Notifications","通知")} onClick={()=>setMenu("inbox")}><Bell size={19}/>{!!unread.length && <i/>}</button></Tip>
+          <Tip label={t("Notifications","通知")}><button className="icon-btn bell" aria-label={t("Notifications","通知")} onClick={()=>setMenu("inbox")}><Bell size={19}/>{!!unreadKeys.length && <i/>}</button></Tip>
           <span className="bar-rule"/>
           <button className="row account" aria-label={t("Account","账户")} onClick={()=>setMenu("account")}><Avatar/><ChevronDown size={15}/></button>
         </div>
@@ -133,13 +150,20 @@ export function Shell({children}:{children:ReactNode}){
       {menu==="account"?<div className="popover account-menu" onClick={()=>setMenu("")}>
         <div className="profile-summary"><b>{user.guest&&p.name==="Student"?t("Student","同学"):p.name}</b><small>{user.email || t("Local guest","本地访客")}</small></div>
         <Link href="/settings"><CircleUserRound size={17}/>{t("Profile & settings","个人设置")}</Link>
+        <Link href="/privacy"><Shield size={17}/>{t("Privacy Policy","隐私协议")}</Link>
+        <Link href="/terms"><FileText size={17}/>{t("Terms of Use","用户协议")}</Link>
         {user.guest && <><Link href="/register"><ArrowUpRight size={17}/>{t("Create account","注册账户")}</Link><Link href="/login"><UserRound size={17}/>{t("Sign in","登录")}</Link></>}
         <button onClick={logout}><LogOut size={17}/>{t("Sign out","退出登录")}</button>
       </div>:<div className="popover inbox">
         <div className="between"><b>{t("Notifications","通知")}</b>
-          {!!unread.length && <button className="icon-btn" title={t("Mark all read","全部已读")} onClick={()=>update({readNotifications:[...p.readNotifications,...unread.map(a=>key(a.id))].slice(-2000)}).catch(()=>{})}><CheckCheck size={17}/></button>}</div>
-        {reminders.length ? reminders.map(a=><Link href={`/assignments/${a.id}`} key={a.id} onClick={()=>{setMenu("");void update({readNotifications:[...p.readNotifications,key(a.id)].slice(-2000)}).catch(()=>{});}}>
-          <strong>{a.title}{unread.includes(a)?" •":""}</strong><small>{formatDate(a.dueDate,p.timezone,p.locale,{dateStyle:"medium",timeStyle:"short"})}</small></Link>):<Empty icon={Bell} title={t("No new reminders","没有新提醒")}/>}
+          {!!unreadKeys.length && <button className="icon-btn" title={t("Mark all read","全部已读")} onClick={()=>void markRead(unreadKeys)}><CheckCheck size={17}/></button>}</div>
+        {graduationReminder && <Link href="/graduation" onClick={()=>{setMenu("");void markRead([graduationKey]);}}>
+          <strong>{t("Review graduation requirements","检查毕业要求")}{graduationUnread?" •":""}</strong>
+          <small>{t("Expected graduation","预计毕业时间")} {formatDate(p.expectedGraduation,p.timezone,p.locale,{dateStyle:"medium"})}</small>
+        </Link>}
+        {reminders.map(a=><Link href={`/assignments/${a.id}`} key={a.id} onClick={()=>{setMenu("");void markRead([key(a.id)]);}}>
+          <strong>{a.title}{unread.includes(a)?" •":""}</strong><small>{formatDate(a.dueDate,p.timezone,p.locale,{dateStyle:"medium",timeStyle:"short"})}</small></Link>)}
+        {!graduationReminder&&!reminders.length && <Empty icon={Bell} title={t("No new reminders","没有新提醒")}/>}
       </div>}
     </>}
     {dialog && ["resource","note"].includes(dialog.kind)?<LearningDialogs/>:dialog?<AcademicDialogs/>:null}

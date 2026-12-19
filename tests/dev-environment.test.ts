@@ -304,7 +304,10 @@ test("os-release parsing and version comparison are deterministic", () => {
 
 test("Drizzle migration manifest lists only numbered SQL migrations", () => {
   const files = readMigrationFiles();
-  assert.deepEqual(files.map(file => file.tag), ["0000_ossd", "0001_course_templates", "0002_ai_learning", "0003_gradepilot", "0004_admin_ai"]);
+  assert.deepEqual(files.map(file => file.tag), [
+    "0000_ossd", "0001_course_templates", "0002_ai_learning", "0003_gradepilot", "0004_admin_ai", "0005_smart_calendar",
+    "0006_google_calendar_sync", "0007_google_login",
+  ]);
   for (const file of files) {
     assert.match(file.checksum, /^[a-f0-9]{64}$/);
     assert.ok(file.sql.length > 100);

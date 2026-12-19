@@ -9,7 +9,7 @@ import { fullName, registrationSchema, type RegistrationDetails } from "@/lib/re
 import { anonKey, dataRoot, localMode, serviceKey, supabaseUrl, type User } from "./config";
 import { HttpError, secureCookies } from "./http";
 import {
-  accountByEmail, changePassword, createLocalAccount, deleteLocalAccount, endLocalSession, invalidLogin,
+  accountByEmail, accountRecordByEmail, changePassword, createLocalAccount, deleteLocalAccount, endLocalSession, invalidLogin,
   invalidReset, issueReset, limitAttempts, sessionUser, startLocalSession, validReset, type LocalSession,
 } from "./local-auth";
 import { createCloudProfile, signInProfile } from "./store";
@@ -211,6 +211,8 @@ export async function callback(url: URL) {
 }
 
 async function localLogin(email: string, password: string) {
+  const record = await accountRecordByEmail(email);
+  if (record && !record.password_hash) throw new HttpError(401, "This account uses Google sign-in.");
   const row = await accountByEmail(email);
   const [salt, hash] = String(row?.password_hash || `${random()}:${"0".repeat(128)}`).split(":");
   const actual = await derive(password, salt);

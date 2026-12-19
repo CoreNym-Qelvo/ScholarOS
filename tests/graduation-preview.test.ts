@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import rules from "../src/lib/rules.json";
 import { emptyState, type Course } from "../src/lib/model";
 import { previewGraduation } from "../src/features/academics/graduation-preview";
+import { graduationCenter } from "../src/features/academics/graduation-center";
 import { planDraft, type Choice } from "../src/features/semester-options";
 import { saveRecord } from "../src/server/mutations";
 
@@ -63,4 +64,35 @@ test("graduation preview honors explicit mappings and ignores courses awaiting v
   assert.deepEqual(oldPreview.rows.find(row => row.name === "Group 3")?.plannedCodes, ["ICS4U"]);
   const custom = { ...current, id: "custom", groups: [{ name: "Project", credits: 1 }] };
   assert.equal(previewGraduation(state, draft, custom).rows.every(row => row.earned + row.planned === 0), true);
+});
+
+test("graduation center applies the selected policy's tracking targets and preserves school verification", () => {
+  const state = emptyState();
+  const rule = {
+    ...current, id: "custom-tracking", other: ["Service", "Literacy", "Online"],
+    tracking: {
+      community: { requirement: "Service", hours: 25 }, literacy: { requirement: "Literacy" },
+      online: { requirement: "Online", credits: 1 },
+    },
+  };
+  const add = (requirementKey: string, details: object) => saveRecord(state, "graduation", randomUUID(), {
+    ruleId: rule.id, requirementKey, status: "Not Started", ...details,
+  }, true, [rule]);
+  add("Service", { communityHours: 25 });
+  add("Literacy", { status: "Needs Verification", literacyMethod: "OSSLT" });
+  add("Online", { onlineCredits: 0.5 });
+  const center = graduationCenter(state, rule);
+  assert.deepEqual(center.other.map(row => row.status), ["Completed", "Needs Verification", "In Progress"]);
+  assert.deepEqual(center.otherGaps.map(row => row.name), ["Literacy", "Online"]);
+  assert.throws(() => add("English", { onlineCredits: 1 }), /matching graduation requirement/);
+  assert.equal(graduationCenter(state, rules[1]).other.some(row => row.name === "Financial literacy requirement"), false);
+});
+
+test("the literacy course can satisfy the tracked requirement, while an explicit pending review takes precedence", () => {
+  const state = emptyState();
+  saveRecord(state, "courses", randomUUID(), { code: "OLC4O1", name: "Literacy", status: "Completed", credits: 1 }, true);
+  const name = "Literacy requirement";
+  assert.equal(graduationCenter(state, current).other.find(row => row.name === name)?.status, "Completed");
+  saveRecord(state, "graduation", randomUUID(), { ruleId: current.id, requirementKey: name, status: "Needs Verification" }, true);
+  assert.equal(graduationCenter(state, current).other.find(row => row.name === name)?.status, "Needs Verification");
 });

@@ -7,7 +7,14 @@ begin;
 grant ossd_app to ossd_server with inherit false;
 grant usage on schema auth to ossd_server;
 grant select, insert, update, delete on auth.users, auth.tokens, auth.attempts to ossd_server;
+grant select, insert, update, delete on google_identities to ossd_server;
 grant select, insert, delete on file_cleanup to ossd_server;
+grant select, insert, delete on calendar_reminder_receipts to ossd_server;
+grant execute on function ossd_calendar_reminder_candidates(timestamptz, text[]) to ossd_server;
+grant execute on function ossd_google_calendar_due() to ossd_server;
+
+drop policy if exists reminder_worker on calendar_reminder_receipts;
+create policy reminder_worker on calendar_reminder_receipts to ossd_server using (true) with check (true);
 
 do $$
 begin

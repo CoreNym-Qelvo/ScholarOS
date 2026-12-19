@@ -164,23 +164,16 @@ test("zero-config flow provisions pg0, preserves data, starts a stopped database
   assert.match(third.stdout, /\[3\/8\] Checking PostgreSQL\.\.\.[^\n]*Found \(stopped\)/);
   assert.match(third.stdout, /\[4\/8\] Starting local database\.\.\.[^\n]*✓ Started existing/);
 
-  // 4. Simulate a pending Drizzle migration (0004), rerun, and check data + migration history.
+  // 4. Simulate a database before bidirectional sync, then check data and migration history.
   const pending = postgres(`postgresql://${encodeURIComponent(state.adminUser)}:${encodeURIComponent(state.adminPassword)}@127.0.0.1:${port}/ossd_hub`, {
     max: 1, prepare: false, onnotice: () => {},
   });
   try {
     await pending.unsafe(`
-      drop table if exists document_embeddings, user_access, system_settings, admin_audit_logs,
-        ai_usage_logs, ai_task_routes, ai_model_configs, ai_providers cascade;
-      drop policy if exists admin_read_profiles on profiles;
-      drop policy if exists admin_read_courses on courses;
-      drop policy if exists admin_read_assignments on assignments;
-      drop policy if exists admin_read_activities on study_activities;
-      drop function if exists ossd_ai_runtime_state() cascade;
-      drop function if exists ossd_touch_activity() cascade;
-      drop function if exists ossd_bootstrap_admin() cascade;
-      drop function if exists ossd_is_admin() cascade;
-      delete from ossd_schema_migrations where tag = '0004_admin_ai';
+      drop function ossd_google_calendar_due();
+      drop index calendar_google_due;
+      alter table calendar_google_connections drop column event_state, drop column last_attempt_at, drop column sync_error;
+      delete from ossd_schema_migrations where tag = '0006_google_calendar_sync';
     `);
   } finally {
     await pending.end();
@@ -196,7 +189,8 @@ test("zero-config flow provisions pg0, preserves data, starts a stopped database
     const tracked = await afterMigration`select tag from ossd_schema_migrations order by tag`;
     assert.equal(marker[0]?.name, "keep me");
     assert.deepEqual(tracked.map(row => row.tag), [
-      "0000_ossd", "0001_course_templates", "0002_ai_learning", "0003_gradepilot", "0004_admin_ai",
+      "0000_ossd", "0001_course_templates", "0002_ai_learning", "0003_gradepilot", "0004_admin_ai", "0005_smart_calendar",
+      "0006_google_calendar_sync", "0007_google_login",
     ]);
   } finally {
     await afterMigration.end();

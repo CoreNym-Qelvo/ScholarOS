@@ -66,6 +66,7 @@ export type AiTaskKey =
   | "translation"
   | "quiz_generation"
   | "grade_analysis"
+  | "study_planning"
   | "embedding"
   | "image_generation"
   | "image_edit";
@@ -112,6 +113,11 @@ export const aiTaskDefinitions: readonly AiTaskDefinition[] = [
     key: "grade_analysis", en: "Grade Analysis", zh: "成绩分析", providerType: "main_ai", requiredCapability: "chat",
     descriptionEn: "GradePilot academic advisor reports.",
     descriptionZh: "GradePilot 学业规划报告。",
+  },
+  {
+    key: "study_planning", en: "Study Planning", zh: "学习排程", providerType: "main_ai", requiredCapability: "chat",
+    descriptionEn: "Estimate study time for upcoming deadlines.",
+    descriptionZh: "估算截止日期前所需的学习时间。",
   },
   {
     key: "embedding", en: "Embedding", zh: "Embedding", providerType: "embedding", requiredCapability: "embeddings",

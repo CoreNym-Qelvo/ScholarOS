@@ -12,6 +12,7 @@ const terms: Record<string, string> = {
   Assignment: "作业", Essay: "论文", Quiz: "测验", Exam: "考试", Project: "项目",
   Presentation: "演示", Reading: "阅读", Other: "其他", Low: "低", Medium: "中", High: "高",
   "Assignment Deadline": "作业截止", "Study Session": "学习", "Personal Event": "个人事项",
+  "University Application Deadline": "大学申请截止",
   "Study Task": "学习任务", "Weekly Goal": "每周目标", Study: "学习", Review: "复习", Daily: "每日计划", Weekly: "每周目标",
   Estimated: "预估", Official: "正式", English: "英语", Mathematics: "数学", Science: "科学",
   Arts: "艺术", Business: "商科", Technology: "技术", "Computer Science": "计算机科学",

@@ -11,6 +11,9 @@ export function syncLanguage(locale: Locale) {
 
 const errorMessages: Record<string, string> = {
   "Email or password is incorrect.": "邮箱或密码不正确。",
+  "This account uses Google sign-in.": "该账户请使用谷歌登录。",
+  "Google sign-in is not configured.": "尚未配置谷歌登录。",
+  "Google sign-in expired. Start again.": "谷歌登录已过期，请重新开始。",
   "This email is already registered.": "该邮箱已注册。",
   "User already registered": "该邮箱已注册。",
   "This password reset link is invalid or expired.": "重置链接无效或已过期。",

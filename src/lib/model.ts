@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { literacyMethods } from "./graduation-policy";
 import { today } from "./dates";
 import { defaultTimezone } from "./registration";
 
@@ -22,7 +23,16 @@ export const courseColors = ["#c7acfc", "#8be2c2", "#ffbd91", "#a5cdf8", "#f5afc
 export const codeKey = (code: string) => code.replace(/\s/g, "").toUpperCase();
 export const assignmentStatuses = ["Not Started","In Progress","Submitted","Graded"] as const;
 export const assignmentTypes = ["Assignment","Essay","Quiz","Exam","Project","Presentation","Reading","Other"] as const;
-export const eventTypes = ["Personal Event","Study Session","Exam","Quiz","Assignment Deadline"] as const;
+export const eventTypes = ["Personal Event","Study Session","Exam","Quiz","Assignment Deadline","University Application Deadline"] as const;
+export const studyDifficulties = ["Low","Medium","High"] as const;
+export const emailReminderLeads = [15, 60, 1440] as const;
+const wallTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+export const availabilitySchema = z.object({
+  start: wallTime,
+  end: wallTime,
+  minutes: z.array(z.number().int().min(0).max(1440)).length(7),
+  days: z.literal([7, 14, 30]),
+}).refine(value => value.end > value.start, "Study hours must end after they begin.");
 export const schoolTypes = ["online","physical","other"] as const;
 export const gradeLevels = ["9","10","11","12"] as const;
 const schoolWebsite = z.string().trim().max(2048).refine(value => {
@@ -88,8 +98,12 @@ export const profileSchema = z.object({
   aiEnabled: z.boolean().default(false),
   aiDocuments: z.boolean().default(false),
   aiGrades: z.boolean().default(false),
+  aiGraduation: z.boolean().default(false),
   aiLanguage: z.enum(["Standard English","Beginner English","Chinese Explanation"]).default("Standard English"),
   reminders: z.boolean().default(true),
+  emailReminders: z.boolean().default(false),
+  emailReminderMinutes: z.literal(emailReminderLeads).default(1440),
+  studyAvailability: availabilitySchema.optional(),
   readNotifications: z.array(z.string().max(150)).max(2000).default([]),
   ruleId: label,
 }).refine(p => !p.enrollmentDate || p.enrollmentDate >= p.birthDate, {
@@ -109,6 +123,9 @@ export const schemas = {
   assignments: z.object({
     ...common, courseId:z.uuid(), description:text, type:z.enum(assignmentTypes).default("Assignment"),
     dueDate:iso, priority:z.enum(["Low","Medium","High"]).default("Medium"),
+    difficulty:z.enum(studyDifficulties).nullable().optional(),
+    studyMinutes:z.number().int().min(15).max(1440).nullable().optional(),
+    calendarHidden:z.boolean().optional(),
     status:z.enum(assignmentStatuses).default("Not Started"), ...scores,
     submittedAt:iso.nullable().default(null), feedback:text, attachmentId:link,
   }).refine(a=>a.score===null ? a.status!=="Graded" : a.score<=a.maxScore,"Check the score and maximum"),
@@ -116,10 +133,14 @@ export const schemas = {
     ...common,courseId:z.uuid(), category:label, ...scores, status:z.enum(["Ungraded","Graded"]).default("Graded"),
     gradedAt:iso.nullable().default(null),
   }).refine(g=>g.score===null ? g.status!=="Graded" : g.score<=g.maxScore,"Check the score and maximum"),
-  calendar:z.object({ ...common, type:z.enum(eventTypes).default("Personal Event"), startAt:iso,endAt:iso,description:text })
+  calendar:z.object({
+    ...common, type:z.enum(eventTypes).default("Personal Event"), startAt:iso,endAt:iso,description:text,
+    allDay:z.object({ start:z.iso.date(), end:z.iso.date() }).refine(d => d.end > d.start).nullable().optional(),
+  })
     .refine(e=>Date.parse(e.endAt)>Date.parse(e.startAt),"End time must follow start time"),
   plans:z.object({ ...common, startAt:iso,endAt:iso,description:text,status:z.enum(["Not Started","Completed"]).default("Not Started"),
-    type:z.enum(["Study","Review","Weekly Goal"]).default("Study"),completedAt:iso.nullable().default(null) })
+    type:z.enum(["Study","Review","Weekly Goal"]).default("Study"),completedAt:iso.nullable().default(null),
+    sourceKey:z.string().regex(/^(assignment|calendar):[0-9a-f-]{36}$/).optional() })
     .refine(e=>Date.parse(e.endAt)>Date.parse(e.startAt),"End time must follow start time"),
   sessions:z.object({ courseId:link,startedAt:iso,endedAt:iso.nullable().default(null),
     durationSeconds:z.number().int().nonnegative().default(0), status:z.enum(["Running","Paused","Completed"]),
@@ -135,7 +156,14 @@ export const schemas = {
     model:label,tokens:z.number().int().nonnegative().default(0),citations:z.array(z.object({
       resourceId:z.uuid().optional(),noteId:z.uuid().optional(),title,location:label,
     })).default([]) }),
-  graduation:z.object({ ruleId:title,requirementKey:title,status:z.enum(["Not Started","In Progress","Completed","Needs Verification"]),verified:z.boolean().default(false),notes:text,courseIds:z.array(z.uuid()).default([]) }),
+  graduation:z.object({
+    ruleId:title,requirementKey:title,status:z.enum(["Not Started","In Progress","Completed","Needs Verification"]),
+    verified:z.boolean().default(false),notes:text,courseIds:z.array(z.uuid()).default([]),
+    communityHours:z.number().min(0).max(10000).nullable().optional(),
+    literacyMethod:z.enum(literacyMethods).nullable().optional(),
+    onlineCredits:z.number().min(0).max(30).nullable().optional(),
+    onlineOptOut:z.boolean().optional(),
+  }),
 };
 export type Profile = z.infer<typeof profileSchema>;
 export type Collection = keyof typeof schemas;

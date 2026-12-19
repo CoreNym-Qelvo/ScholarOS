@@ -29,6 +29,10 @@ export function sqlite() {
       hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       purpose TEXT NOT NULL, expires INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS google_identities(
+      user_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      google_sub TEXT NOT NULL UNIQUE, email TEXT NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS tokens_by_user ON tokens(user_id);
     CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY, attempts INTEGER, expires INTEGER);
     CREATE TABLE IF NOT EXISTS workspaces(
@@ -38,6 +42,16 @@ export function sqlite() {
       id INTEGER PRIMARY KEY, user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       action TEXT NOT NULL, created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS calendar_google_connections(
+      user_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      refresh_token TEXT, calendar_id TEXT, synced_at TEXT, lease_id TEXT, lease_until TEXT
+    );
+    CREATE TABLE IF NOT EXISTS calendar_reminder_receipts(
+      user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      source_kind TEXT NOT NULL, source_id TEXT NOT NULL, starts_at TEXT NOT NULL, lead_minutes INTEGER NOT NULL,
+      PRIMARY KEY(user_id, source_kind, source_id, starts_at, lead_minutes)
+    );
+    CREATE INDEX IF NOT EXISTS calendar_reminder_receipts_expiry ON calendar_reminder_receipts(starts_at);
     CREATE TABLE IF NOT EXISTS document_chunks(
       user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       resource_id TEXT NOT NULL, chunk_index INTEGER NOT NULL, source TEXT NOT NULL,
@@ -295,6 +309,19 @@ export function sqlite() {
       );
     END;
   `);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const columns = new Set(db.prepare("pragma table_info(calendar_google_connections)").all().map(row => row.name));
+    if (!columns.has("event_state")) db.exec("alter table calendar_google_connections add column event_state TEXT NOT NULL DEFAULT '{}'");
+    if (!columns.has("last_attempt_at")) db.exec("alter table calendar_google_connections add column last_attempt_at TEXT");
+    if (!columns.has("sync_error")) db.exec("alter table calendar_google_connections add column sync_error TEXT");
+    db.exec(`create index if not exists calendar_google_due on calendar_google_connections(last_attempt_at)
+      where refresh_token is not null; COMMIT`);
+  } catch (error) {
+    db.exec("ROLLBACK");
+    db.close();
+    throw error;
+  }
   cache.ossdLocal = db;
   return db;
 }

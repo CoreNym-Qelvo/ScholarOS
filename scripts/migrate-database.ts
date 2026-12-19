@@ -103,6 +103,11 @@ const FINGERPRINTS: Record<string, string> = {
     and to_regclass('public.document_embeddings') is not null
     and to_regprocedure('public.ossd_is_admin()') is not null
     and to_regprocedure('public.ossd_ai_runtime_state()') is not null) as applied`,
+  "0005_smart_calendar": `select (to_regclass('public.calendar_google_connections') is not null
+    and to_regclass('public.calendar_reminder_receipts') is not null
+    and to_regprocedure('public.ossd_calendar_reminder_candidates(timestamptz,text[])') is not null) as applied`,
+  "0006_google_calendar_sync": `select to_regprocedure('public.ossd_google_calendar_due()') is not null as applied`,
+  "0007_google_login": `select to_regclass('public.google_identities') is not null as applied`,
 };
 
 async function fingerprintApplied(client: SqlClient, tag: string): Promise<boolean> {

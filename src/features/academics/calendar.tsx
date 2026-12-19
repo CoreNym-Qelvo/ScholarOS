@@ -1,13 +1,15 @@
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Download, Plus } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { BookOpen, Download, Plus, Settings2, Sparkles } from "lucide-react";
 import { Loading, PageHeader } from "@/components/ui";
-import { useHub } from "@/lib/store";
+import { api, useHub } from "@/lib/store";
 import { calendarFile } from "@/lib/calendar-file";
+import { toUTC } from "@/lib/dates";
 import { eventTypes, type Assignment, type State } from "@/lib/model";
 import type { ScheduleItem } from "./schedule";
 import { CourseFilter, options, term } from "./shared";
+import { CalendarSettingsDialog, StudyPlanDialog } from "./smart-calendar";
 
 const Schedule = dynamic(() => import("./schedule"), {
   ssr: false,
@@ -20,10 +22,11 @@ function deadline(a: Assignment): ScheduleItem {
 }
 
 function scheduleItems(data: State, sessionTitle: string, assignments?: Assignment[]) {
-  const items = (assignments ?? data.assignments).map(deadline);
+  const items = (assignments ?? data.assignments).filter(a => !a.calendarHidden).map(deadline);
   if (!assignments) {
     data.calendar.forEach(e => items.push({
-      id:e.id, kind:"calendar", type:e.type, title:e.title, start:e.startAt, end:e.endAt, courseId:e.courseId,
+      id:e.id, kind:"calendar", type:e.type, title:e.title, start:e.allDay?.start ?? e.startAt,
+      end:e.allDay?.end ?? e.endAt, courseId:e.courseId,
     }));
     data.plans.forEach(p => items.push({
       id:p.id, kind:"plan", type:"Study Task", title:p.title, start:p.startAt, end:p.endAt, courseId:p.courseId,
@@ -52,18 +55,63 @@ export function AcademicCalendar({ courseId, assignments, type = "" }: {
     onSelect={i => i.kind === "session" ? router.push(`/study#${i.id}`) : open(i.kind, { id:i.id })}
     onMove={async (i, start, end) => {
       if (i.kind === "assignment") await save("assignments", { id:i.id, dueDate:start });
-      else if (i.kind !== "session") await save(i.kind === "plan" ? "plans" : "calendar", { id:i.id, startAt:start, endAt:end });
+      else if (i.kind === "calendar" && start.length === 10 && end) {
+        const tz = data.profile.timezone;
+        await save("calendar", { id:i.id, allDay:{ start,end }, startAt:toUTC(`${start}T00:00`,tz), endAt:toUTC(`${end}T00:00`,tz) });
+      } else if (i.kind !== "session") await save(i.kind === "plan" ? "plans" : "calendar", { id:i.id, startAt:start, endAt:end });
     }}
   />;
 }
 
 export function CalendarPage() {
-  const { t, data, open } = useHub();
+  const { t, data, open, user, refresh } = useHub();
+  const router = useRouter();
+  const search = useSearchParams();
+  const googleResult = search.get("google") || undefined;
+  const [dialog, setDialog] = useState<"settings" | "plan" | null>(googleResult ? "settings" : null);
   const [courseId, setCourse] = useState("");
   const [type, setType] = useState("");
+  useEffect(() => {
+    if (user.guest) return;
+    let active = true;
+    let pending = false;
+    let lastSync: string | null = null;
+    async function tick() {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const result = await api<{ syncedAt: string | null; pulled?: number }>("calendar-tools/google-refresh",{},"POST",user.id);
+        if (active && (result.pulled || (result.syncedAt && result.syncedAt !== lastSync))) {
+          lastSync = result.syncedAt;
+          await refresh();
+        }
+      } catch {
+        // The next tick retries and Calendar settings displays the sync status.
+      } finally {
+        pending = false;
+      }
+    }
+    void tick();
+    const timer = window.setInterval(tick,60_000);
+    document.addEventListener("visibilitychange",tick);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange",tick);
+    };
+  }, [user.guest,user.id,refresh]);
+  function closeDialog() {
+    setDialog(null);
+    if (googleResult) {
+      const params = new URLSearchParams(search.toString());
+      params.delete("google");
+      const query = params.toString();
+      router.replace(query ? `/calendar?${query}` : "/calendar", { scroll: false });
+    }
+  }
   const exportItems = filteredItems(scheduleItems(data, ""), courseId, type)
     .filter(item => item.kind === "assignment" ||
-      (item.kind === "calendar" && ["Exam", "Quiz", "Assignment Deadline"].includes(item.type)));
+      (item.kind === "calendar" && ["Exam", "Quiz", "Assignment Deadline", "University Application Deadline"].includes(item.type)));
 
   function download() {
     const codes = new Map(data.courses.map(course => [course.id, course.code]));
@@ -83,16 +131,11 @@ export function CalendarPage() {
   }
 
   return <div className="stack acad">
-    <PageHeader title={t("Calendar", "日历")} subtitle={data.profile.timezone}>
-      <button className="btn" disabled={!exportItems.length} onClick={download}
-        title={t("Download deadlines and exams matching your filters", "下载符合当前筛选的作业截止日期和考试")}>
-        <Download size={16}/>{t("Export deadlines (.ics)", "导出作业和考试 (.ics)")}
-      </button>
-      <button className="btn primary" onClick={() => open("calendar", {courseId})}>
-        <Plus size={16} />{t("Add event", "添加日程")}
-      </button>
+    <PageHeader title={t("Smart calendar", "智能日程中心")} subtitle={data.profile.timezone}>
+      <button className="btn" onClick={() => setDialog("settings")}><Settings2 size={16}/>{t("Calendar settings", "日历设置")}</button>
+      <button className="btn primary" onClick={() => setDialog("plan")}><Sparkles size={16}/>{t("Generate study plan", "生成学习计划")}</button>
     </PageHeader>
-    <div className="acad-toolbar">
+    <div className="acad-toolbar smart-calendar-toolbar">
       <div className="acad-filter">
         <CourseFilter value={courseId} onChange={setCourse} />
         <select value={type} onChange={e => setType(e.target.value)} aria-label={t("Event type", "日程类型")}>
@@ -100,7 +143,21 @@ export function CalendarPage() {
           {options(t, [...eventTypes, "Study Task"])}
         </select>
       </div>
+      <div className="smart-calendar-actions">
+        <button className="btn" disabled={!exportItems.length} onClick={download}
+          title={t("Download deadlines and exams matching your filters", "下载符合当前筛选的截止日期和考试")}>
+          <Download size={16}/>{t("Export deadlines (.ics)", "导出截止日期和考试 (.ics)")}
+        </button>
+        <button className="btn" onClick={() => open("plan", {courseId})}>
+          <BookOpen size={16} />{t("Add study block", "添加学习时段")}
+        </button>
+        <button className="btn" onClick={() => open("calendar", {courseId})}>
+          <Plus size={16} />{t("Add event", "添加日程")}
+        </button>
+      </div>
     </div>
     <AcademicCalendar courseId={courseId} type={type}/>
+    {dialog === "plan" && <StudyPlanDialog onClose={closeDialog}/>}
+    {dialog === "settings" && <CalendarSettingsDialog onClose={closeDialog} googleResult={googleResult}/>}
   </div>;
 }

@@ -52,8 +52,21 @@ test("home offers sign-in and registration before starting or resuming a guest w
     await expect(page).toHaveURL(/\/login$/);
     await expect(button(page, "Sign in")).toBeVisible();
     await expect(page.getByRole("link", { name: "Create account" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Terms of Use" })).toBeVisible();
     expect((await page.request.get("/api/state")).status()).toBe(401);
   }
+  await page.getByRole("link", { name: "Privacy Policy" }).click();
+  await expect(page).toHaveURL(/\/privacy/);
+  await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+  await page.getByRole("link", { name: "Terms of Use" }).first().click();
+  await expect(page).toHaveURL(/\/terms/);
+  await expect(page.getByRole("heading", { name: "Terms of Use" })).toBeVisible();
+  await page.getByRole("button", { name: "简体中文" }).click();
+  await expect(page.getByRole("heading", { name: "用户协议" })).toBeVisible();
+  await page.goto("/privacy?lang=zh");
+  await expect(page.getByRole("heading", { name: "隐私协议" })).toBeVisible();
+  await page.goto("/login?lang=en");
   await enterAsGuest(page);
   expect((await page.request.post("/api/notes", { data: { title: "My draft", content: "Saved" } })).ok()).toBe(true);
   await enterAsGuest(page);
@@ -163,6 +176,51 @@ test("the calendar downloads due dates and timed exams as a filtered iCalendar f
   await expect(exportButton).toBeDisabled();
 });
 
+test("the smart calendar previews a study plan and saves it from the mobile calendar", async ({ page }) => {
+  await enterAsGuest(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const course = await (await page.request.post("/api/courses", {
+    data: { code: "MHF4U", name: "Advanced Functions" },
+  })).json();
+  const dueDate = new Date(Date.now() + 3 * 86_400_000).toISOString();
+  const task = await page.request.post("/api/assignments", {
+    data: { courseId: course.id, title: "Functions practice", difficulty: "High", studyMinutes: 90, dueDate },
+  });
+  expect(task.ok()).toBe(true);
+  await workspace(page, "/calendar");
+  await button(page, "Calendar settings").click();
+  await page.getByLabel("Calendar time zone").selectOption("Asia/Shanghai");
+  await expect(page.locator("main")).toContainText("Asia/Shanghai");
+  await button(page, "Close").click();
+  await button(page, "Generate study plan").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Preview plan" }).click();
+  await expect(dialog.getByText("Functions practice").first()).toBeVisible();
+  expect((await state(page)).plans).toHaveLength(0);
+  await dialog.getByRole("button", { name: /Add \d+ blocks/ }).click();
+  await expect(dialog).toBeHidden();
+  const saved = await state(page);
+  expect(saved.plans.length).toBeGreaterThan(0);
+  expect(saved.plans.every(plan => plan.title === "Functions practice" && Date.parse(plan.endAt) <= Date.parse(dueDate))).toBe(true);
+  expect(saved.plans.reduce((sum, plan) => sum + (Date.parse(plan.endAt) - Date.parse(plan.startAt)) / 60_000, 0)).toBe(90);
+});
+
+test("all-day calendar events use date-only fields and retain an exclusive end date", async ({ page }) => {
+  await enterAsGuest(page);
+  await workspace(page,"/calendar");
+  await button(page,"Add event").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Title", { exact:true }).fill("Conference");
+  await dialog.getByRole("checkbox",{ name:"All day" }).check();
+  await expect(dialog.getByLabel("Starts",{exact:true})).toHaveAttribute("type","date");
+  await dialog.getByLabel("Starts",{exact:true}).fill("2027-02-10");
+  await dialog.getByLabel("End date (exclusive)",{exact:true}).fill("2027-02-12");
+  await dialog.getByRole("button",{name:"Add event",exact:true}).click();
+  await expect(dialog).toBeHidden();
+  const event = (await state(page)).calendar.find(event => event.title === "Conference");
+  expect(event?.allDay).toEqual({start:"2027-02-10",end:"2027-02-12"});
+});
+
 test("semester planning previews earned credits, coverage and gaps before saving", async ({ page }, info) => {
   await enterAsGuest(page);
   const imported = await page.request.post("/api/courses/import", {
@@ -214,6 +272,8 @@ test("guest registration preserves records and requires four explicit targets af
   await page.screenshot({path:info.outputPath("register-en.png"),fullPage:true});
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
+  await expect(button(page, "Create account")).toBeDisabled();
+  await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
   await button(page, "Create account").click();
   await expect(page).toHaveURL(/\/academic-setup$/);
   await expect(page.getByRole("heading", {name:"Academic Setup"})).toBeVisible();
@@ -309,6 +369,8 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   await page.getByLabel("年龄").fill(String(details.age + 1));
   await page.getByLabel("邮箱").fill(email);
   await page.getByLabel("密码", {exact:true}).fill(password);
+  await expect(button(page,"创建账户")).toBeDisabled();
+  await page.getByRole("checkbox", { name: /用户协议/ }).check();
   await button(page,"创建账户").click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("年龄与出生日期不符");
   await page.getByLabel("年龄").fill(String(details.age));

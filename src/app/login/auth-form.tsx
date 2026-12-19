@@ -5,8 +5,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, LoaderCircle, UserRound } from "lucide-react";
 import { z } from "zod";
 import { Brand } from "@/components/brand";
+import { GoogleLoginButton } from "@/components/google-login-button";
 import { PersonalFields } from "@/components/personal-fields";
 import { Field, LanguageSwitch } from "@/components/ui";
+import { LegalLinks } from "@/features/legal";
 import { appName, pageTitle } from "@/lib/brand";
 import { syncLanguage, type Locale } from "@/lib/language";
 import { authTitles } from "@/lib/navigation";
@@ -16,15 +18,17 @@ import "./auth.css";
 
 type Mode = keyof typeof authTitles;
 type AuthResult = { redirect?: string; message?: string };
-export default function AuthForm({ mode, local, initialLocale, explicit, guest, expired }: {
+export default function AuthForm({ mode, local, initialLocale, explicit, guest, expired, google, googleEmail, googleError }: {
   mode: Mode; local: boolean; initialLocale: Locale; explicit?: boolean; guest: boolean; expired?: boolean;
+  google?: boolean; googleEmail?: string; googleError?: string;
 }) {
   const [chosen, setChosen] = useState<Locale | undefined>(explicit ? initialLocale : undefined);
   const locale = chosen ?? initialLocale;
   const chinese = locale === "zh";
   const [visible, setVisible] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [personal, setPersonal] = useState({ firstName: "", lastName: "", birthDate: "" });
-  const [pending, setPending] = useState<Mode | "guest">();
+  const [pending, setPending] = useState<Mode | "guest" | "google-register">();
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const t = (en: string, cn: string) => chinese ? cn : en;
@@ -45,7 +49,7 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
     url.searchParams.set("lang", next);
     window.history.replaceState(null, "", url);
   }
-  async function authenticate(action: Mode | "guest", body: object) {
+  async function authenticate(action: Mode | "guest" | "google-register", body: object) {
     if (pending) return;
     setPending(action);
     setError("");
@@ -65,12 +69,18 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (mode === "register" && !agreed) {
+      setError(t("Agree to the Terms of Use and Privacy Policy to create an account.", "请先阅读并同意用户协议和隐私协议。"));
+      return;
+    }
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     const credentials = z.object({
       email: z.string().trim().email(t("Enter a valid email address.", "请输入有效的邮箱地址。")).max(254).optional(),
       password: z.string().min(8, t("Use at least 8 characters.", "密码至少需要 8 个字符。")).max(256).optional(),
     });
-    const schema = mode === "register" ? registrationSchema(locale).safeExtend(credentials.shape) : credentials;
+    const schema = mode === "register"
+      ? (googleEmail ? registrationSchema(locale).safeExtend({ email: credentials.shape.email }) : registrationSchema(locale).safeExtend(credentials.shape))
+      : credentials;
     const result = schema.safeParse(fields);
     if (!result.success) {
       const issue = result.error.issues[0];
@@ -79,7 +89,7 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
       if (field instanceof HTMLInputElement) field.focus();
       return;
     }
-    void authenticate(mode, result.data);
+    void authenticate(googleEmail ? "google-register" : mode, googleEmail ? { ...result.data, email: googleEmail } : result.data);
   }
   const back = <Link className="auth-back" href={localized("/login")}><ArrowLeft size={15} />{t("Back to sign in", "返回登录")}</Link>;
   return <main className="auth-screen" lang={chinese ? "zh-CN" : "en"}>
@@ -98,11 +108,21 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
         {back}
       </div> : <>
         <h1>{title}</h1>
+        {googleError && mode === "login" && <p className="auth-error" role="alert">{
+          googleError === "unavailable" ? t("Google sign-in is not configured.", "尚未配置谷歌登录。")
+          : googleError === "unverified" ? t("Verify the email on your Google account, then try again.", "请先验证谷歌账户邮箱后再试。")
+          : googleError === "expired" ? t("Google sign-in expired. Start again.", "谷歌登录已过期，请重新开始。")
+          : t("Google sign-in was cancelled or failed. Try again.", "谷歌登录已取消或失败，请重试。")
+        }</p>}
         {expired && <p className="auth-error" role="alert">{mode === "reset"
           ? t("This link has expired or is invalid. Request a new reset link.", "链接无效或已过期，请重新申请重置密码。")
           : t("This link has expired or is invalid. Check your latest verification email.", "链接无效或已过期，请查看最新的验证邮件。")}</p>}
         {mode === "register" && guest && <p className="muted auth-preserve">
           {t("Your current courses and study history will stay with this account.", "现有课程和学习记录将保留在此账户中。")}
+        </p>}
+        {mode === "register" && googleEmail && <p className="muted auth-preserve">
+          {t("This Google account is new here. Enter your own name to finish registration. The Google account name is not used.",
+            "这个谷歌账户还没有注册。请填写你自己的姓名完成注册，不会直接使用谷歌账户上的名字。")}
         </p>}
         <form className="stack" onSubmit={submit} noValidate>
           {mode === "register" && <>
@@ -113,9 +133,10 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
             </Field>
           </>}
           {mode !== "password" && <Field label={t("Email", "邮箱")}>
-            <input name="email" type="email" autoComplete="email" required maxLength={254} />
+            <input name="email" type="email" autoComplete="email" required maxLength={254}
+              defaultValue={googleEmail} readOnly={!!googleEmail} />
           </Field>}
-          {mode !== "reset" && <div>
+          {mode !== "reset" && !googleEmail && <div>
             <label className="field" htmlFor="auth-password">
               <span>{mode === "password" ? t("New password", "新密码") : t("Password", "密码")}</span>
             </label>
@@ -132,10 +153,23 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
           {mode === "login" && <Link className="auth-forgot" href={localized("/login?forgot=1")}>
             {t("Forgot password?", "忘记密码？")}
           </Link>}
+          {mode === "register" && <label className="auth-agree">
+            <input type="checkbox" checked={agreed} onChange={event => { setAgreed(event.target.checked); setError(""); }}/>
+            <span>
+              {t("I have read and agree to the ", "我已阅读并同意")}
+              <Link href={localized("/terms")}>{t("Terms of Use", "《用户协议》")}</Link>
+              {t(" and ", "和")}
+              <Link href={localized("/privacy")}>{t("Privacy Policy", "《隐私协议》")}</Link>
+            </span>
+          </label>}
           {error && <p className="auth-error" role="alert">{error}</p>}
-          <button className="btn primary" disabled={!!pending} type="submit">
-            {commands[mode]}{pending === mode ? <LoaderCircle size={16} className="auth-spin" /> : <ArrowRight size={16} />}
+          <button className="btn primary" disabled={!!pending || (mode === "register" && !agreed)} type="submit">
+            {commands[mode]}{(pending === mode || pending === "google-register") ? <LoaderCircle size={16} className="auth-spin" /> : <ArrowRight size={16} />}
           </button>
+          {google && !googleEmail && (mode === "login" || mode === "register") && <div className="auth-google">
+            <GoogleLoginButton href={`/api/auth/google?lang=${locale}`} disabled={!!pending}
+              label={t("Continue with Google", "使用谷歌登录")}/>
+          </div>}
           {local && mode === "login" && <button type="button" disabled={!!pending} className="btn"
             onClick={() => authenticate("guest", {})}>
             {pending === "guest" ? <LoaderCircle size={16} className="auth-spin" /> : <UserRound size={16} />}
@@ -150,5 +184,6 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
         </p>}
       </>}
     </section>
+    <LegalLinks locale={locale} className="auth-legal"/>
   </main>;
 }

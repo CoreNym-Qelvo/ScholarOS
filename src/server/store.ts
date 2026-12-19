@@ -1,4 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { DatabaseSync } from "node:sqlite";
 import { emptyState, profileSchema, type State, type Collection, type Profile } from "@/lib/model";
 import { activities } from "@/lib/metrics";
 import type { RegistrationDetails } from "@/lib/registration";
@@ -152,12 +153,16 @@ async function persist(tx: Tx, user: User, before: State, state: State) {
 }
 
 // Callers only receive their authenticated user's state. Mutators run under a writer lock.
-export async function writeState<T>(user: User, action: string, mutate: (state: State) => T): Promise<T> {
+export async function writeState<T>(user: User, action: string, mutate: (state: State) => T, related?: {
+  sqlite: (db: DatabaseSync, result: T) => void;
+  postgres: (tx: Tx, result: T) => Promise<void>;
+}): Promise<T> {
   if (sqliteMode) {
     return atomic(db => {
       const state = localState(user);
       const result = mutate(state);
       persistLocal(user, state);
+      related?.sqlite(db, result);
       db.prepare("INSERT INTO audit_log(user_id,action,created_at) VALUES(?,?,?)").run(user.id, action, Date.now());
       return result;
     });
@@ -168,6 +173,7 @@ export async function writeState<T>(user: User, action: string, mutate: (state: 
     const result = mutate(state);
     if (result instanceof Promise) throw new Error("Async workspace mutator");
     await persist(tx, user, before, state);
+    await related?.postgres(tx, result);
     await tx.execute(sql`insert into audit_log(user_id,action) values(${user.id},${action})`);
     return result;
   }, true);

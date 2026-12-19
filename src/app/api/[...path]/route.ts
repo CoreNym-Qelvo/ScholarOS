@@ -2,7 +2,8 @@ import { z } from "zod";
 import { activities, byDate, heatmapRange, levelFor, summarize } from "@/lib/metrics";
 import { today } from "@/lib/dates";
 import { schemas, type Collection, type State } from "@/lib/model";
-import { authenticate, callback, deleteIdentity, requireUser } from "@/server/auth";
+import { authenticate, callback, currentUser, deleteIdentity, requireUser } from "@/server/auth";
+import { finishGoogleLogin, registerGoogleAccount, startGoogleLogin } from "@/server/google-login";
 import { flushDeletedFiles, removeFile, serveFile, upload } from "@/server/files";
 import { getRules } from "@/server/rules";
 import { getState, writeState } from "@/server/store";
@@ -44,6 +45,17 @@ async function handle(request: Request, route: Route) {
   if (section === "auth" && arg) {
     if (method === "GET" && arg === "guest") return redirect("/login");
     if (method === "GET" && arg === "callback") return redirect(await callback(url));
+    if (method === "GET" && arg === "google") {
+      try { return redirect(await startGoogleLogin(url.searchParams.get("lang") ?? undefined)); }
+      catch { return redirect("/login?google=unavailable"); }
+    }
+    if (method === "GET" && arg === "google-callback") {
+      try { return redirect(await finishGoogleLogin(url)); }
+      catch { return redirect("/login?google=failed"); }
+    }
+    if (method === "POST" && arg === "google-register") {
+      return json(await registerGoogleAccount(await readBody(request), await currentUser()));
+    }
     if (method === "POST" && arg === "delete") {
       const user = await requireUser(request);
       await deleteIdentity(user);
