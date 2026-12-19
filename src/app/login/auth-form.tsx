@@ -5,10 +5,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, LoaderCircle, UserRound } from "lucide-react";
 import { z } from "zod";
 import { Brand } from "@/components/brand";
+import { PersonalFields } from "@/components/personal-fields";
 import { Field, LanguageSwitch } from "@/components/ui";
 import { appName, pageTitle } from "@/lib/brand";
 import { syncLanguage, type Locale } from "@/lib/language";
 import { authTitles } from "@/lib/navigation";
+import { registrationSchema } from "@/lib/registration";
 import { api } from "@/lib/store";
 import "./auth.css";
 
@@ -21,6 +23,7 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
   const locale = chosen ?? initialLocale;
   const chinese = locale === "zh";
   const [visible, setVisible] = useState(false);
+  const [personal, setPersonal] = useState({ firstName: "", lastName: "", birthDate: "" });
   const [pending, setPending] = useState<Mode | "guest">();
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
@@ -62,14 +65,20 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const schema = z.object({
-      name: z.string().trim().min(1, t("Enter your name.", "请输入姓名。")).max(180).optional(),
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    const credentials = z.object({
       email: z.string().trim().email(t("Enter a valid email address.", "请输入有效的邮箱地址。")).max(254).optional(),
       password: z.string().min(8, t("Use at least 8 characters.", "密码至少需要 8 个字符。")).max(256).optional(),
     });
-    const result = schema.safeParse(Object.fromEntries(fields));
-    if (!result.success) { setError(result.error.issues[0].message); return; }
+    const schema = mode === "register" ? registrationSchema(locale).safeExtend(credentials.shape) : credentials;
+    const result = schema.safeParse(fields);
+    if (!result.success) {
+      const issue = result.error.issues[0];
+      setError(issue.message);
+      const field = event.currentTarget.elements.namedItem(String(issue.path[0]));
+      if (field instanceof HTMLInputElement) field.focus();
+      return;
+    }
     void authenticate(mode, result.data);
   }
   const back = <Link className="auth-back" href={localized("/login")}><ArrowLeft size={15} />{t("Back to sign in", "返回登录")}</Link>;
@@ -78,7 +87,7 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
       <Brand />
       <LanguageSwitch locale={locale} onSwitch={switchLanguage} disabled={!!pending}/>
     </header>
-    <section className="auth-content">
+    <section className={mode === "register" && !success ? "auth-content auth-register" : "auth-content"}>
       {success ? <div className="stack" role="status">
         <CheckCircle2 size={30} color="var(--mint)" />
         <h1>{mode === "register" ? t("Confirm your email", "验证邮箱") : t("Check your inbox", "查看收件箱")}</h1>
@@ -96,9 +105,13 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
           {t("Your current courses and study history will stay with this account.", "现有课程和学习记录将保留在此账户中。")}
         </p>}
         <form className="stack" onSubmit={submit} noValidate>
-          {mode === "register" && <Field label={t("Name", "姓名")}>
-            <input name="name" autoComplete="name" required maxLength={180} />
-          </Field>}
+          {mode === "register" && <>
+            <PersonalFields locale={locale} value={personal} registration
+              change={patch => setPersonal(previous => ({ ...previous, ...patch }))}/>
+            <Field label={t("Enrollment date", "入学日期")}>
+              <input name="enrollmentDate" type="date" required min={personal.birthDate || undefined}/>
+            </Field>
+          </>}
           {mode !== "password" && <Field label={t("Email", "邮箱")}>
             <input name="email" type="email" autoComplete="email" required maxLength={254} />
           </Field>}

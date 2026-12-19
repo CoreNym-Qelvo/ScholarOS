@@ -33,7 +33,7 @@ function Sidebar({hide}:{hide:()=>void}){
     return ()=>clearInterval(id);
   },[active]);
   return <aside className="sidebar">
-    <div className="wordmark between"><Brand/><button className="icon-btn mobile-only" aria-label={t("Close","关闭")} onClick={hide}><X size={18}/></button></div>
+    <div className="wordmark between"><Brand href="/dashboard"/><button className="icon-btn mobile-only" aria-label={t("Close","关闭")} onClick={hide}><X size={18}/></button></div>
     <nav>
       {navItems.map(({key,en,zh},i)=>{
         const Icon=icons[i];

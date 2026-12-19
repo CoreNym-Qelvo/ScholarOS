@@ -5,7 +5,7 @@ import { useForm, type UseFormReturn } from "react-hook-form";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, Check, Plus, Trash2 } from "lucide-react";
 import { Empty, Field, Modal } from "@/components/ui";
-import { catalogByCode, courseCatalog, coursePathway, courseSubjects, matchesCourse } from "@/lib/course-catalog";
+import { courseCatalog, coursePathway, courseSubjects, lookupCourse, matchesCourse } from "@/lib/course-catalog";
 import { addDays, localInput, today, toUTC } from "@/lib/dates";
 import { assignmentStatuses, assignmentTypes, codeKey, courseColors as colors, courseStatuses, eventTypes, gradeLevels, schemas, type State } from "@/lib/model";
 import { useHub } from "@/lib/store";
@@ -57,15 +57,17 @@ function CourseFields({ form, template, autofill }: { form: Form; template: bool
   const [current, code] = watch(["color", "code"]);
   const query = codeKey(code || "");
   const suggestions = useMemo(() => {
-    if (!query) return courseCatalog.slice(0, 30);
+    const exact = lookupCourse(query);
+    if (exact) return [exact];
+    if (!query) return courseCatalog.slice(0, 60);
     return courseCatalog.filter(c => matchesCourse(c, query))
-      .sort((a,b) => Number(b.code.startsWith(query)) - Number(a.code.startsWith(query))).slice(0, 30);
+      .sort((a,b) => Number(b.code.startsWith(query)) - Number(a.code.startsWith(query))).slice(0, 60);
   }, [query]);
   const initial = useRef<Fields>({name:"", subject:"", gradeLevel:data.profile.currentGrade, credits:"1"});
   const previous = useRef(initial.current);
   function fillCourse(value: string) {
     if (!autofill) return;
-    const entry = catalogByCode.get(codeKey(value));
+    const entry = lookupCourse(value);
     const next = entry ? {
       name:entry.name, subject:entry.subject, gradeLevel:entry.gradeLevel, credits:String(entry.credits),
     } : initial.current;
@@ -87,6 +89,7 @@ function CourseFields({ form, template, autofill }: { form: Form; template: bool
       <input {...register("code",{onChange:e=>fillCourse(e.target.value)})} list="acad-codes" autoFocus required maxLength={24} placeholder="ENG4U" />
       <datalist id="acad-codes">{suggestions.map(c => <option key={c.code} value={c.code}
         label={`${t(c.name, `${c.keywords.split(" ")[0]} · ${c.name}`)} · ${t(...coursePathway(c.code))}`}/>)}</datalist>
+      {!query && <small className="muted">{t(`Search all ${courseCatalog.length} course codes.`,`可搜索全部 ${courseCatalog.length} 个课程代码。`)}</small>}
     </Field>
     <Field label={t("Course name", "课程名称")}><input {...register("name")} required maxLength={180} /></Field>
     <Field label={t("Subject", "学科")}>

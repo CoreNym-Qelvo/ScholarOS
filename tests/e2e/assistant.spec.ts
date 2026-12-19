@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { once } from "node:events";
+import { enterAsGuest } from "./guest";
 import { createServer } from "node:http";
 import type { AssistantView } from "../../src/lib/assistant";
 
@@ -51,8 +52,7 @@ test("course files stay private until enabled and support grounded learning, a q
   await once(provider, "listening");
   page.on("pageerror", error => expect.soft(error.message).toBe(""));
   try {
-    await page.goto("/");
-    await expect(page.locator(".frame[aria-busy=false]")).toBeVisible();
+    await enterAsGuest(page);
     const addCourse = async (code: string, name: string) => {
       const result = await page.request.post("/api/courses", { data: { code, name } });
       expect(result.ok()).toBe(true);
@@ -142,7 +142,7 @@ test("course files stay private until enabled and support grounded learning, a q
     await expect(page.locator(".practice-score")).toHaveText("0%");
     await expect(page.locator(".practice-feedback")).toContainText(correct);
     // The dashboard summarizes saved learning data without calling the AI provider.
-    await page.goto("/");
+    await page.goto("/dashboard");
     const summary = page.locator(".ai-dash");
     await expect(summary).toBeVisible();
     await expect(summary.locator(".ai-dash-stats a").nth(0)).toContainText("1");

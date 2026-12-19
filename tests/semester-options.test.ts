@@ -1,42 +1,103 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { catalogByCode, courseCatalog, coursePathway, courseSubjects, matchesCourse } from "../src/lib/course-catalog";
-import { codeKey, emptyState, gradeLevels, schemas, semesterCourse } from "../src/lib/model";
+import { catalogByCode, courseCatalog, coursePathway, courseSubjects, lookupCourse, matchesCourse } from "../src/lib/course-catalog";
+import { codeKey, emptyState, gradeLevels, schemas, semesterCourse, semesterDraftSchema as draftSchema } from "../src/lib/model";
 import {
-  choiceDetails, choiceId, courseOptions, creditSum, draftSchema, planDraft, type Choice,
+  choiceDetails, choiceId, courseCodeIndex, courseOptions, creditSum, planDraft, readCourseCodes, type Choice,
 } from "../src/features/semester-options";
 
 const stamps = () => ({ id: randomUUID(), createdAt: "", updatedAt: "" });
 
+test("bulk entry preserves line numbers and order and only counts valid courses once", () => {
+  const index = courseCodeIndex(courseOptions(emptyState(), []), []);
+  const rows = readCourseCodes(" chv2o \r\n\r\nMHF 4u\nCHV2O\neng4u\nUNKNOWN\n", index, new Map([["ENG4U", 3]]));
+  assert.deepEqual(rows.map(row => [row.line, row.option?.code, row.issue]), [
+    [1, "CHV2O", undefined], [3, "MHF4U", undefined], [4, undefined, "duplicate"],
+    [5, undefined, "other"], [6, undefined, "unknown"],
+  ]);
+  assert.equal(rows[3].other, 3);
+  assert.equal(creditSum(rows.map(row => row.option?.credits ?? 0)), 1.5);
+});
+
+test("bulk entry respects existing courses, template choices and custom credits", () => {
+  const state = emptyState();
+  state.courses.push({ ...stamps(), ...schemas.courses.parse({ code: "ENG4U", name: "English" }) });
+  const school = { ...stamps(), ...schemas.courseTemplates.parse({ code: "MCV4U", school: "A", name: "Calculus" }) };
+  state.courseTemplates.push(school);
+  const index = courseCodeIndex(courseOptions(state, []), []);
+  assert.equal(index.get("ENG4U")?.choice.kind, "existing");
+  assert.equal(index.get("MCV4U")?.choice.kind, "template");
+  state.courseTemplates.push({ ...school, ...stamps(), school: "B" });
+  const options = courseOptions(state, []);
+  assert.equal(readCourseCodes("MCV4U", courseCodeIndex(options, []), new Map())[0].issue, "ambiguous");
+  assert.equal(courseCodeIndex(options, [options.templates[1].choice]).get("MCV4U")?.school, "B");
+  const custom: Choice[] = [{ kind:"new", code:"MCV4U", name:"Short calculus", credits:0.5 }];
+  assert.equal(courseCodeIndex(courseOptions(state, custom), custom).get("MCV4U")?.credits, 0.5);
+});
+
 test("catalog courses are unique, searchable in Chinese and valid for their grade", () => {
   const codes = new Set<string>();
   for (const course of courseCatalog) {
-    assert.match(course.code, /^[A-Z]{3}[1-4A-E][CDELMOPUW1-8]$/);
+    if (course.subject === "Special Education") assert.match(course.code, /^K[A-Z]{2}[A-P]N$/);
+    else if (course.subject === "Transfer Courses") assert.match(course.code, /^(L[A-Z]{2}(BH|CK)|MPM1H|SCH3K|FRA3S)$/);
+    else if (course.subject === "Dual Credits") assert.match(course.code, /^[A-Z]{3}4[TY]$/);
+    else assert.match(course.code, /^[A-Z]{3}[1-4A-E][CDELMOPUW1-8]$/);
     if (course.gradeLevel === "By level") {
-      assert.match(course.code, /^(ESL|ELD|EAN|FFA|FFP|L[A-Z]{2})[A-E]/, course.code);
+      assert.match(course.code, /^(K[A-Z]{2}[A-P]|(ESL|ELD|EAN|FFA|FFP|L[A-Z]{2})[A-E])/, course.code);
     } else {
       assert.equal(course.gradeLevel, String(Number(course.code[3]) + 8), course.code);
     }
     assert.ok(!codes.has(codeKey(course.code)), course.code);
     codes.add(codeKey(course.code));
     assert.match(course.keywords, /\p{Script=Han}/u, course.code);
-    assert.ok(course.credits > 0 && courseSubjects.includes(course.subject), course.code);
+    assert.ok(courseSubjects.includes(course.subject), course.code);
+    assert.equal(course.credits === 0, course.subject === "Special Education", course.code);
+    assert.ok(course.credits >= 0 && course.credits <= 4, course.code);
     assert.ok(semesterCourse.safeParse({ kind: "new", ...course }).success, course.code);
   }
   for (const grade of gradeLevels) {
     const courses = courseCatalog.filter(c => c.gradeLevel === grade);
     assert.ok(new Set(courses.map(c => c.subject)).size >= 10, grade);
   }
-  assert.ok(codes.size >= 1400);
+  assert.ok(codes.size >= 2634);
   for (const code of ["ENG4U", "MHF4U", "ICS4U", "MCV4U", "MAT1L", "ENG2P", "SBI3C", "MEL4E", "NBE3C",
     "CHG38", "DCO3O", "OLC4O", "FIF4U", "PSK4U", "HFA4U", "SES4U", "BAT4M", "IDC4U", "TER4M", "AWQ2O", "LKBDU"]) {
     assert.ok(codes.has(code), code);
   }
-  assert.deepEqual(courseCatalog.filter(c=>c.credits===0.5).map(c=>c.code), ["CHV2O", "GLC2O"]);
-  for (const code of ["KALAN", "QAP99", "QEV1W", "LKBBH", "DEL3O"]) assert.ok(!codes.has(code), code);
+  assert.deepEqual(courseCatalog.filter(c=>c.credits===0.5 && c.subject!=="Transfer Courses").map(c=>c.code), ["CHV2O", "GLC2O"]);
+  for (const code of ["PLE99", "QAP99", "QEE99", "QEV1W", "QMA99", "QSE99", "DEL3O"]) assert.ok(!codes.has(code), code);
   assert.equal(coursePathway("ICS2O")[0], "Former code");
   assert.equal(coursePathway("SBI3C")[0], "College");
+});
+
+test("special programs preserve credit defaults, level distinctions and transcript codes", () => {
+  assert.equal(courseCatalog.filter(c=>c.subject==="Special Education").length, 256);
+  assert.equal(courseCatalog.filter(c=>c.subject==="Transfer Courses").length, 299);
+  assert.ok(courseCatalog.filter(c=>c.subject==="Dual Credits").length >= 597);
+  assert.equal(lookupCourse("KALAN")?.credits, 0);
+  assert.equal(lookupCourse("KTTPN")?.gradeLevel, "By level");
+  assert.equal(lookupCourse("LKBBH")?.credits, 0.5);
+  assert.equal(lookupCourse("TNA4Y")?.credits, 2);
+  assert.equal(coursePathway("MCB4U")[0], "Former code");
+  assert.equal(coursePathway("IBU4T")[0], "Dual credit");
+  const index = courseCodeIndex(courseOptions(emptyState(), []), []);
+  const choices = readCourseCodes(courseCatalog.map(c=>c.code).join("\n"), index, new Map());
+  assert.deepEqual(choices.map(c=>c.option?.code),courseCatalog.map(c=>c.code));
+});
+
+test("school suffixes survive lookup and bulk selection, and exact records take precedence", () => {
+  const state = emptyState();
+  const owned = { ...stamps(), ...schemas.courses.parse({ code: "ENG4U1", name: "My English" }) };
+  state.courses.push(owned);
+  const index = courseCodeIndex(courseOptions(state, []), []);
+  const rows = readCourseCodes("eng4u1\nENG4U2\nTNA4YV\nZXX9U1\nENG4U11", index, new Map());
+  assert.deepEqual(rows[0].option?.choice,{kind:"existing",courseId:owned.id});
+  assert.equal(rows[1].option?.code,"ENG4U2");
+  assert.equal(rows[1].option?.name,"English");
+  assert.equal(rows[2].option?.credits,2);
+  assert.equal(rows[3].issue,"unknown");
+  assert.equal(rows[4].issue,"unknown");
 });
 
 test("search reaches specialized subjects and language levels without confusing ESL and ELD", () => {
@@ -48,7 +109,9 @@ test("search reaches specialized subjects and language levels without confusing 
     for (const code of codes) assert.equal(catalogByCode.get(code)?.gradeLevel, "By level");
   }
   for (const [query, code] of [["esl do", "ESLDO"], ["英语读写", "ELDEO"], ["机器人", "TER4M"], ["会计", "BAT4M"],
-    ["kinEsIoLogy", "PSK4U"], ["简体中文", "LKBDU"], ["粤语", "LKCDU"], ["摄影", "AWQ4M"], ["天文", "SAT33"]]) {
+    ["kinEsIoLogy", "PSK4U"], ["简体中文", "LKBDU"], ["粤语", "LKCDU"], ["摄影", "AWQ4M"], ["天文", "SAT33"],
+    ["游戏开发", "IBU4T"], ["metis", "NBE3U"], ["The Writer’s Craft", "EWC4U"], ["Mandarin Chinese","LKBDU"],
+    ["financial literacy", "GLC2O"], ["FSL","FSF1D"], ["学徒","TNA4Y"], ["电脑","KTTAN"], ["焊接","TLA4Y"]]) {
     assert.ok(results(query).includes(code), query);
   }
   assert.equal(common[0].code, "ENL1W");

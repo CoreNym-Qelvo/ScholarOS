@@ -25,7 +25,7 @@ const errorMessages: Record<string, string> = {
   "Record not found.": "找不到这条记录，请刷新页面。",
   "Enter four semesters with credit targets from 0 to 30.": "请为四个学期分别填写 0 到 30 之间的目标学分。",
   "Choose at least one course for each semester with a credit target.": "目标学分大于 0 的学期至少要选一门课。",
-  "A semester with zero target credits must have no courses.": "目标为 0 学分时，请移除该学期的课程或调整目标。",
+  "A semester with zero target credits can only include non-credit courses.": "目标为 0 学分时，只能选择非学分课程。",
   "Check the selected courses and their credit values.": "请检查所选课程及其学分。",
   "Each course code can only appear once in the semester plan.": "同一个课程代码在四个学期中只能选择一次。",
   "Dropped courses cannot be added to the semester plan.": "已退课的课程无法加入学期规划。",

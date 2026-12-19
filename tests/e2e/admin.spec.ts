@@ -2,15 +2,16 @@ import { expect, test, type APIRequestContext, type BrowserContext, type Page } 
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { registration } from "../registration-fixture";
 
 type FakeCall = { method: string; url: string; auth?: string; json?: Record<string, unknown> | null };
 
 const adminEmail = "admin@ossd.test";
 const adminPassword = "AdminPass!2345";
 
-async function account(page: Page, email: string, password: string, name: string) {
+async function account(page: Page, email: string, password: string) {
   const register = await page.request.post("/api/auth/register", {
-    data: { email, password, name, locale: "en" },
+    data: { email, password, ...registration("Admin", "E2E"), locale: "en" },
   });
   let fresh = register.ok();
   if (!register.ok()) {
@@ -95,7 +96,7 @@ test("admin panel manages users, providers, routing, usage, settings and audit l
     expect(port).toBeGreaterThan(0);
     const fakeUrl = `http://127.0.0.1:${port}/v1`;
 
-    const freshAdmin = await account(page, adminEmail, adminPassword, "Admin E2E");
+    const freshAdmin = await account(page, adminEmail, adminPassword);
     const locale = await page.request.patch("/api/profile", { data: { locale: "en" } });
     expect(locale.ok()).toBe(true);
     await page.goto("/admin");
@@ -117,9 +118,10 @@ test("admin panel manages users, providers, routing, usage, settings and audit l
     normalPage.setDefaultTimeout(15_000);
     const normalEmail = `normal-${randomUUID()}@ossd.test`;
     const normalPassword = randomUUID();
-    const normalName = `Normal User ${randomUUID().slice(0, 6)}`;
+    const normal = registration("Normal", `User ${randomUUID().slice(0, 6)}`);
+    const normalName = `${normal.firstName} ${normal.lastName}`;
     const register = await normalPage.request.post("/api/auth/register", {
-      data: { email: normalEmail, password: normalPassword, name: normalName, locale: "en" },
+      data: { email: normalEmail, password: normalPassword, ...normal, locale: "en" },
     });
     expect(register.ok(), await register.text()).toBe(true);
     expect((await normalPage.request.get("/api/state")).ok()).toBe(true);
@@ -339,4 +341,58 @@ test("admin panel manages users, providers, routing, usage, settings and audit l
       await new Promise<void>(resolve => fake.close(() => resolve()));
     }
   }
+});
+
+test("admin sidebar collapses to icons and switches to a mobile drawer", async ({ page }, info) => {
+  await account(page, adminEmail, adminPassword);
+  await page.request.patch("/api/profile", { data: { locale: "en" } });
+  const resize = (width: number) => page.setViewportSize({ width, height: 800 });
+  const sidebar = page.locator(".admin-sidebar");
+  const provider = sidebar.getByRole("link", { name: "Image Generation Provider" });
+  const label = sidebar.getByText("Image Generation Provider", { exact: true });
+  const toggle = page.getByRole("button", { name: "Toggle sidebar" });
+  const open = page.getByRole("button", { name: "Open navigation" });
+
+  await resize(1101);
+  await page.goto("/admin");
+  await expect(label).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await sidebar.screenshot({ path: info.outputPath("expanded.png") });
+  await resize(1100);
+  await expect(sidebar).toHaveCSS("width", "70px");
+  await expect(sidebar.locator("nav span:visible, h4:visible, .admin-panel-label:visible, .admin-sidebar-user:visible")).toHaveCount(0);
+  await expect(provider).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await sidebar.screenshot({ path: info.outputPath("collapsed.png") });
+  await resize(761);
+  expect(await sidebar.locator("nav, nav a, button.admin-signout").evaluateAll(elements =>
+    elements.every(element => element.scrollWidth <= element.clientWidth))).toBe(true);
+  await toggle.click();
+  await expect(label).toBeVisible();
+  await toggle.click();
+  await expect(sidebar).toHaveCSS("width", "70px");
+
+  await resize(760);
+  await expect(sidebar).toBeHidden();
+  await resize(390);
+  await open.click();
+  await expect(label).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sidebar).toBeHidden();
+  await open.click();
+  await resize(1280);
+  await expect(page.locator(".admin-scrim")).toHaveCount(0);
+  await expect(label).toBeVisible();
+  await toggle.click();
+  await expect(sidebar).toHaveCSS("width", "70px");
+  await page.getByRole("button", { name: "Switch language" }).click();
+  await expect(sidebar.getByRole("link", { name: "生图服务商" })).toHaveAttribute("title", "生图服务商");
+  await resize(390);
+  await page.getByRole("button", { name: "打开导航" }).click();
+  await expect(sidebar.getByText("生图服务商")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("mobile-zh.png") });
+  await sidebar.getByRole("button", { name: "关闭" }).click();
+  await expect(sidebar).toBeHidden();
+  await page.getByRole("button", { name: "切换语言" }).click();
+  await expect(open).toBeVisible();
 });

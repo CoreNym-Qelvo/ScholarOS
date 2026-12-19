@@ -93,7 +93,7 @@ textarea{resize:vertical;min-height:86px}
 .loading i:nth-child(2){animation-delay:.2s}
 .loading i:nth-child(3){animation-delay:.4s}
 @keyframes pulse{from{opacity:.2}to{opacity:1}}
-.frame{--rail:218px;--gutter:30px;--bar:68px}
+.frame{--rail:var(--expanded-rail,218px);--gutter:30px;--bar:68px}
 .sidebar{position:fixed;z-index:25;inset:0 auto 0 0;display:flex;flex-direction:column;width:var(--rail);background:var(--sidebar);border-right:1px solid var(--line)}
 .wordmark{height:var(--bar);padding:0 23px;flex-shrink:0}
 .brand{display:inline-flex;align-items:center;gap:11px;font-weight:670;font-size:20px;white-space:nowrap}
@@ -139,9 +139,9 @@ kbd{font-size:10.5px;font-family:inherit;border-radius:4px;border:1px solid var(
 .search-list{margin-top:12px;max-height:50dvh;overflow:auto;overflow-wrap:anywhere}
 .content{margin:auto;max-width:1720px;padding:26px var(--gutter) 36px}
 .mobile-only{display:none}
-@media(min-width:1600px){.frame{--gutter:40px;--rail:236px}.sidebar nav a{font-size:14px}}
+@media(min-width:1600px){.frame{--gutter:40px;--rail:var(--expanded-rail,236px)}.sidebar nav a{font-size:14px}}
 @media(max-height:890px){.sidebar nav{gap:2px;padding-top:9px}.sidebar nav a{min-height:35px}.sidebar nav h4{margin-top:13px;margin-bottom:5px}}
-@media(max-width:1260px){.frame{--gutter:22px;--rail:202px}.sidebar nav{padding-inline:11px}.panel{padding:18px}}
+@media(max-width:1260px){.frame{--gutter:22px;--rail:var(--expanded-rail,202px)}.sidebar nav{padding-inline:11px}.panel{padding:18px}}
 @media(min-width:1101px){
   .frame.mini{--rail:70px}
   .mini .sidebar nav a{justify-content:center;padding-inline:0}

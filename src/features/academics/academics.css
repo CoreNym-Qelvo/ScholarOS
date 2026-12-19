@@ -10,6 +10,11 @@
 .acad small { font-size: 12px; }
 .acad-hint { color: var(--muted); font-size: 13px; }
 .acad-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.acad-import textarea { font: 16px/1.5 ui-monospace, monospace; }
+.acad-import .acad-warn { color: var(--red); }
+.acad-import-preview { max-height: 28dvh; overflow: auto; }
+.acad-import-preview li { display: grid; grid-template-columns: minmax(54px, auto) minmax(0, 1fr); gap: 12px; padding: 8px 0; overflow-wrap: anywhere; }
+.acad-import-preview span small { display: block; }
 .acad-back {
   display: inline-flex;
   align-items: center;

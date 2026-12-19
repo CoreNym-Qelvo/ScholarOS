@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { BookOpen, CalendarRange, Check, CircleUserRound, GraduationCap, Languages, LibraryBig, Moon, Settings2, ShieldCheck, Sparkles, Sun, Trash2, Upload } from "lucide-react";
 import { Avatar } from "@/components/shell";
+import { PersonalFields } from "@/components/personal-fields";
 import { Field, PageHeader } from "@/components/ui";
 import { api, useHub } from "@/lib/store";
 import { profileSchema, type Profile } from "@/lib/model";
@@ -93,6 +94,7 @@ export default function Settings(){
       {tab==="profile" && <>
         <div className="row"><Avatar/><label className="btn small"><Upload size={14}/>{t("Change photo","更换头像")}<input hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{if(e.target.files?.[0])void avatar(e.target.files[0]);}}/></label></div>
         <Field label={t("Display name","昵称")}><input value={draft.name} maxLength={180} required onChange={e=>change({name:e.target.value})}/></Field>
+        {!user.guest && <PersonalFields locale={p.locale} value={draft} change={change} timezone={draft.timezone}/>}
         <div className="between"><span className="subtle">{user.guest ? t("Local guest account","本地访客账号") : user.email}</span>
           {user.guest && <div className="actions"><Link className="btn small" href="/login">{t("Sign in","登录")}</Link><Link className="btn small" href="/register">{t("Create account","注册账号")}</Link></div>}</div>
         <Field label={t("Time zone","时区")}><select value={draft.timezone} onChange={e=>change({timezone:e.target.value})}>{zones.map(z=><option key={z}>{z}</option>)}</select></Field>

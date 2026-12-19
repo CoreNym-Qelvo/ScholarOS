@@ -3,9 +3,9 @@
 // https://data.ontario.ca/en/dataset/ministry-defined-courses
 // https://data.ontario.ca/en/dataset/locally-developed-courses
 // Earlier transcript codes: https://www.edu.gov.on.ca/eng/document/curricul/secondary/descript/descri9e.pdf
-// Group only listed codes with the same title. Omit transfers, non-credit,
-// equivalency, recognition and dual-credit records from the planning defaults.
-type Family = [codes: string, name: string, keywords: string];
+// Group only listed codes with the same title. The catalog adds transfer,
+// non-credit, dual-credit and historical courses from separate lists.
+export type Family = [codes: string, name: string, keywords: string];
 
 export const courseFamilies: Record<string, Family[]> = {
   English: [
@@ -246,7 +246,7 @@ export const courseFamilies: Record<string, Family[]> = {
     ["CHV2O", "Civics and Citizenship", "公民教育 公民与公民身份"],
   ],
   "Career Studies": [
-    ["GLC2O", "Career Studies", "职业规划 生涯规划 理财 金融素养"],
+    ["GLC2O", "Career Studies", "职业规划 生涯规划 理财 金融素养 financial literacy"],
     ["GLD2O", "Discovering the Workplace", "认识职场 职业探索"],
     ["GLE1O GLS1O", "Learning Strategies 1: Skills for Success in Secondary School", "高中学习策略 学习技巧"],
     ["GLE2O", "Learning Strategies 2: Skills for Success in Secondary School", "高中学习策略 学习技巧"],
@@ -254,7 +254,7 @@ export const courseFamilies: Record<string, Family[]> = {
     ["GLN4O", "Navigating the Workplace", "职场 就业指导"],
     ["GPP3O", "Leadership and Peer Support", "领导力 同伴互助"],
     ["GWL3O", "Designing Your Future", "设计未来 职业规划 生涯规划"],
-    ["DCO3O", "Creating Opportunities through Co-op", "合作教育 实习 工读 coop cooperative education"],
+    ["DCO3O", "Creating Opportunities through Co-op", "合作教育 实习 工读 coop cooperative education work placement"],
   ],
   "Social Science": [
     ["HSP3U HSP3C", "Introduction to Anthropology, Psychology, and Sociology", "人类学 心理学 社会学 社会科学"],

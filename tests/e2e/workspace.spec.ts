@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { once } from "node:events";
+import { enterAsGuest } from "./guest";
+import { registration } from "../registration-fixture";
 import { createServer } from "node:http";
 import type { State } from "../../src/lib/model";
 
@@ -15,6 +18,7 @@ function semester(page: Page, number: number) {
 async function selectCourses(page: Page, number: number, ...codes: string[]) {
   await semester(page, number).getByRole("button", {name:/Choose courses|选择课程/}).click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", {name:/^Search$|逐个搜索/}).click();
   for (const code of codes) {
     await dialog.getByRole("searchbox").fill(code);
     await dialog.getByRole("checkbox", {name: new RegExp(code)}).first().check();
@@ -23,7 +27,7 @@ async function selectCourses(page: Page, number: number, ...codes: string[]) {
   await expect(dialog).toBeHidden();
 }
 
-async function workspace(page: Page, path = "/") {
+async function workspace(page: Page, path: string) {
   await page.goto(path);
   await expect(page.locator(".frame[aria-busy=false]")).toBeVisible();
   await expect(page.locator("main h1")).toBeVisible();
@@ -42,6 +46,152 @@ test.afterEach(async ({ page }) => {
   await page.request.post("/api/auth/delete");
 });
 
+test("home offers sign-in and registration before starting or resuming a guest workspace", async ({ page }) => {
+  for (const path of ["/", "/api/auth/guest"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(button(page, "Sign in")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Create account" })).toBeVisible();
+    expect((await page.request.get("/api/state")).status()).toBe(401);
+  }
+  await enterAsGuest(page);
+  expect((await page.request.post("/api/notes", { data: { title: "My draft", content: "Saved" } })).ok()).toBe(true);
+  await enterAsGuest(page);
+  expect((await state(page)).notes[0].title).toBe("My draft");
+});
+
+test("a new student can save an incomplete semester draft and continue after signing in again", async ({ page }) => {
+  const credentials = { email: `${randomUUID()}@example.test`, password: randomUUID(), locale: "en" };
+  const response = await page.request.post("/api/auth/register", {
+    data: { ...credentials, ...registration("Draft", "Student") },
+  });
+  expect(response.ok()).toBe(true);
+  await page.goto("/academic-setup");
+  await button(page, "Skip for now").click();
+  await semester(page, 1).getByRole("spinbutton").fill("1");
+  await selectCourses(page, 1, "ENG4U");
+  await button(page, "Save draft and continue").click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const saved = await state(page);
+  expect(saved.courses).toHaveLength(0);
+  expect(saved.profile).toMatchObject({ academicSetupPending: false, semesterPlan: null });
+  expect(saved.profile.semesterDraft?.map(term => term.target)).toEqual(["1", "", "", ""]);
+  expect(saved.profile.semesterDraft?.[0].courses[0]).toMatchObject({ code: "ENG4U" });
+  await page.request.post("/api/auth/logout");
+  await page.evaluate(() => sessionStorage.clear());
+  const login = await page.request.post("/api/auth/login", { data: credentials });
+  expect(await login.json()).toEqual({ redirect: "/dashboard" });
+  await workspace(page, "/dashboard");
+  await page.getByRole("link", { name: "Continue semester draft" }).click();
+  await expect(semester(page, 1)).toContainText("ENG4U");
+  await expect(semester(page, 2).getByRole("spinbutton")).toHaveValue("");
+  await semester(page, 2).getByRole("spinbutton").fill("1");
+  await button(page, "Save draft").click();
+  await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(semester(page, 2).getByRole("spinbutton")).toHaveValue("1");
+  for (const i of [2, 3, 4]) await semester(page, i).getByRole("spinbutton").fill("0");
+  await button(page, "Save plan").click();
+  await expect(page.getByText("Semester plan saved.", { exact: true })).toBeVisible();
+  expect((await state(page)).profile.semesterDraft).toBeNull();
+  expect((await state(page)).courses[0]).toMatchObject({ code: "ENG4U", status: "Not Started" });
+});
+
+test("completed course imports preview grades and credits and skip existing records on retry", async ({ page }) => {
+  await enterAsGuest(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await workspace(page, "/courses");
+  await button(page, "Import completed courses").click();
+  const dialog = page.getByRole("dialog");
+  const paste = dialog.getByLabel("Paste completed courses");
+  const text = 'Course code\tGrade\tCredits\nENG4U1\t88.5%\t1\nCHV2O\t0\t0.5\nLOCAL1,,,';
+  await paste.fill(text);
+  await expect(dialog.getByText("Enter credits from 0 to 30.")).toBeVisible();
+  await expect(button(page, "Import 2 course(s)")).toBeDisabled();
+  const rejected = await page.request.post("/api/courses/import", { data: { text } });
+  expect(rejected.status()).toBe(422);
+  expect((await state(page)).courses).toHaveLength(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await paste.fill(text.replace("LOCAL1,,,", 'LOCAL1,,1,"School course, part A"'));
+  await expect(dialog).toContainText("School course, part A");
+  await button(page, "Import 3 course(s)").click();
+  await expect(dialog).toBeHidden();
+  const imported = await state(page);
+  const english = imported.courses.find(course => course.code === "ENG4U1")!;
+  const civics = imported.courses.find(course => course.code === "CHV2O")!;
+  expect(english).toMatchObject({ status: "Completed", credits: 1 });
+  expect(civics).toMatchObject({ status: "Completed", credits: 0.5 });
+  expect(imported.grades.find(grade => grade.courseId === english.id)?.score).toBe(88.5);
+  expect(imported.grades.find(grade => grade.courseId === civics.id)?.score).toBe(0);
+  await button(page, "Import completed courses").click();
+  await paste.fill("ENG4U1,95,2");
+  await expect(dialog.getByText(/Already in My Courses/)).toBeVisible();
+  await expect(button(page, "Import 0 course(s)")).toBeDisabled();
+  const retry = await page.request.post("/api/courses/import", { data: { text: "ENG4U1,95,2" } });
+  expect(await retry.json()).toEqual({ imported: 0, skipped: 1 });
+  expect((await state(page)).grades).toEqual(imported.grades);
+});
+
+test("the calendar downloads due dates and timed exams as a filtered iCalendar file", async ({ page }) => {
+  await enterAsGuest(page);
+  const course = async (code: string) => (await page.request.post("/api/courses", {
+    data: { code, name: code },
+  })).json();
+  const english = await course("ENG4U"), math = await course("MHF4U");
+  for (const [id, title] of [[english.id, "作文, 草稿; revision"], [math.id, "Math assignment"]]) {
+    expect((await page.request.post("/api/assignments", {
+      data: { courseId: id, title, dueDate: "2026-12-22T14:30:00-05:00" },
+    })).ok()).toBe(true);
+  }
+  for (const type of ["Exam", "Personal Event"]) {
+    expect((await page.request.post("/api/calendar", {
+      data: { courseId: english.id, title: type, type, startAt: "2026-12-23T10:00:00-05:00", endAt: "2026-12-23T11:30:00-05:00" },
+    })).ok()).toBe(true);
+  }
+  await workspace(page, "/calendar");
+  await page.getByLabel("Course", { exact: true }).selectOption(english.id);
+  const exportButton = button(page, "Export deadlines (.ics)");
+  const [download] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
+  expect(download.suggestedFilename()).toBe("ScholarOS-deadlines.ics");
+  const ics = await readFile(await download.path(), "utf8");
+  expect(ics).toContain("BEGIN:VCALENDAR\r\n");
+  expect(ics).toContain("SUMMARY:ENG4U · 作文\\, 草稿\\; revision");
+  expect(ics).toContain("DTSTART:20261222T193000Z");
+  expect(ics).toContain("DTSTART:20261223T150000Z\r\nDTEND:20261223T163000Z\r\nSUMMARY:ENG4U · Exam");
+  expect(ics).not.toMatch(/Math assignment|Personal Event/);
+  await page.getByLabel("Event type").selectOption("Personal Event");
+  await expect(exportButton).toBeDisabled();
+});
+
+test("semester planning previews earned credits, coverage and gaps before saving", async ({ page }, info) => {
+  await enterAsGuest(page);
+  const imported = await page.request.post("/api/courses/import", {
+    data: { text: "ENG4U,90,1\nCHV2O,,0.5" },
+  });
+  expect(imported.ok()).toBe(true);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await workspace(page, "/settings?tab=semesters");
+  const preview = page.getByRole("region", { name: "Graduation requirements preview" });
+  await expect(preview).toContainText("1.5 / 30");
+  await selectCourses(page, 1, "ICS4U", "GLC2O", "MHF4U");
+  await expect(preview).toContainText("2.5 credits");
+  await expect(preview).toContainText("26 credits");
+  await expect(preview.locator(".semester-graduation-covered-by-plan")).toContainText("STEM-related course group");
+  await preview.getByText("See course coverage and remaining requirements").click();
+  await expect(preview.getByRole("listitem").filter({ hasText: "ICS4U" })).toContainText("Covered by plan");
+  await expect(preview.getByRole("listitem").filter({ hasText: "MHF4U" })).toContainText("2 credits still needed");
+  await expect(preview).toContainText("40 hours of community involvement");
+  await button(page, "简体中文").click();
+  const chinese = page.getByRole("region", { name: "毕业要求预览" });
+  await expect(chinese).toContainText("STEM 课程组");
+  await page.screenshot({ path: info.outputPath("graduation-preview-mobile.png"), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await button(page, "从规划移除 ICS4U").click();
+  await expect(chinese).toContainText("27 学分");
+  expect((await state(page)).profile.semesterPlan).toBeNull();
+  expect((await state(page)).courses).toHaveLength(2);
+});
+
 test("guest registration preserves records and requires four explicit targets after skipping school", async ({ page }, info) => {
   await page.goto("/courses");
   await expect(page).toHaveURL(/\/login$/);
@@ -50,12 +200,18 @@ test("guest registration preserves records and requires four explicit targets af
   expect((await page.request.get("/api/state")).status()).toBe(401);
   await page.goto("/api/auth/callback?reset=1&token=expired");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("expired");
-  await workspace(page);
+  await enterAsGuest(page);
   expect((await page.request.post("/api/notes", { data: { title: "Preserved", content: "First draft" } })).ok()).toBe(true);
   const email = `${randomUUID()}@example.test`;
   const password = randomUUID();
   await page.goto("/register");
-  await page.getByLabel("Name", { exact: true }).fill("Test student");
+  const details = registration("Test", "student");
+  await page.getByLabel("First name").fill(details.firstName);
+  await page.getByLabel("Last name").fill(details.lastName);
+  await page.getByLabel("Date of birth").fill(details.birthDate);
+  await expect(page.getByLabel("Age", {exact:true})).toHaveValue(String(details.age));
+  await page.getByLabel("Enrollment date").fill(details.enrollmentDate);
+  await page.screenshot({path:info.outputPath("register-en.png"),fullPage:true});
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await button(page, "Create account").click();
@@ -66,6 +222,7 @@ test("guest registration preserves records and requires four explicit targets af
   await page.getByLabel("School Name").fill("Unsaved");
   await button(page, "Skip for now").click();
   await expect(page.locator("h1")).toHaveText("Four-semester plan");
+  await expect(page.getByRole("region", { name: "Graduation requirements preview" })).toContainText("0 / 30");
   await expect(page.getByRole("spinbutton")).toHaveCount(4);
   await page.screenshot({path:info.outputPath("semester-setup.png"),fullPage:true});
   await button(page,"Finish setup").click();
@@ -79,7 +236,15 @@ test("guest registration preserves records and requires four explicit targets af
   await expect(first.getByRole("spinbutton")).toHaveValue("1");
   await button(page,"Finish setup").click();
   await expect(first.getByRole("alert")).toHaveText("Choose at least one course.");
-  await selectCourses(page,1,"ENG4U");
+  await first.getByRole("button", { name: "Choose courses" }).click();
+  const codes = page.getByRole("textbox", { name: "Course codes" });
+  await codes.fill("eng4u\n\nEng4U\nUNKNOWN");
+  await expect(button(page, "Done")).toBeDisabled();
+  await expect(page.getByText("Line 3")).toBeVisible();
+  await expect(page.getByText("Line 4")).toBeVisible();
+  await codes.fill("eng4u");
+  await page.screenshot({path:info.outputPath("semester-codes.png")});
+  await button(page,"Done").click();
   await first.getByRole("spinbutton").fill("0");
   await expect(first.getByRole("alert")).toContainText("Remove these courses");
   await first.getByRole("spinbutton").fill("1");
@@ -114,6 +279,8 @@ test("guest registration preserves records and requires four explicit targets af
   await page.getByLabel("Password", { exact: true }).fill(password);
   await button(page, "Sign in").click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.locator("main h1")).toContainText("Test student");
   const stale = { "X-OSSD-Workspace": randomUUID() };
   const write = await page.request.post("/api/notes", { headers: stale, data: { title: "Unrelated draft" } });
@@ -127,11 +294,32 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   await expect(page).toHaveURL(/\/login$/);
   await button(page, "简体中文").click();
   await page.getByRole("link", {name:"创建账户"}).click();
-  await page.getByLabel("姓名").fill("小林");
+  await page.setViewportSize({width:360,height:800});
+  const details = registration("明", "林");
+  await page.getByLabel("姓", {exact:true}).fill(details.lastName);
+  await page.getByLabel("名", {exact:true}).fill(details.firstName);
+  await page.getByLabel("出生日期").fill(details.birthDate);
+  await page.getByLabel("入学日期").fill(details.enrollmentDate);
+  await expect(page.getByLabel("年龄")).toHaveValue(String(details.age));
+  await page.screenshot({path:info.outputPath("register-zh-mobile.png"),fullPage:true});
+  await button(page,"English").click();
+  await expect(page.getByLabel("First name")).toHaveValue(details.firstName);
+  await expect(page.getByLabel("Last name")).toHaveValue(details.lastName);
+  await button(page,"简体中文").click();
+  await page.getByLabel("年龄").fill(String(details.age + 1));
   await page.getByLabel("邮箱").fill(email);
   await page.getByLabel("密码", {exact:true}).fill(password);
   await button(page,"创建账户").click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("年龄与出生日期不符");
+  await page.getByLabel("年龄").fill(String(details.age));
+  await page.getByLabel("入学日期").fill("2007-09-01");
+  await button(page,"创建账户").click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("入学日期不能早于出生日期");
+  await page.getByLabel("入学日期").fill(details.enrollmentDate);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
+  await button(page,"创建账户").click();
   await expect(page).toHaveURL(/\/academic-setup$/);
+  await page.setViewportSize({width:1280,height:900});
   await expect(page.locator("h1")).toHaveText("学业设置");
   await expect(page).toHaveTitle("学业设置 | ScholarOS");
   await expect(page.locator("form [required]")).toHaveCount(0);
@@ -156,10 +344,35 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   for (const [i,target] of ["2","1","0.5","1"].entries()) {
     await semester(page,i+1).getByRole("spinbutton").fill(target);
   }
-  await selectCourses(page,1,"ENG4U","MHF4U");
+  await semester(page,1).getByRole("button",{name:"选择课程"}).click();
+  const picker = page.getByRole("dialog");
+  const codes = picker.getByRole("textbox",{name:"课程代码"});
+  await codes.fill("ENG4U");
+  await codes.press("Enter");
+  await codes.pressSequentially("mhf4u");
+  await expect(codes).toHaveValue("ENG4U\nmhf4u");
+  await expect(picker).toContainText("已选 2 / 2 学分");
+  await expect.poll(()=>picker.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath("semester-codes-mobile.png")});
+  await button(page,"逐个搜索").click();
+  await picker.getByRole("searchbox").fill("MHF4U");
+  const functions = picker.getByRole("checkbox",{name:/MHF4U/});
+  await expect(functions).toBeChecked();
+  await functions.uncheck();
+  await button(page,"批量输入").click();
+  await expect(codes).toHaveValue("ENG4U");
+  await button(page,"逐个搜索").click();
+  await functions.check();
+  await button(page,"批量输入").click();
+  await expect(codes).toHaveValue("ENG4U\nMHF4U");
+  await button(page,"确定").click();
   await expect(semester(page,1)).toContainText("符合目标");
   await semester(page,2).getByRole("button",{name:"选择课程"}).click();
-  const picker = page.getByRole("dialog");
+  await codes.fill("ENG4U");
+  await expect(picker).toContainText("已在第 1 学期");
+  await expect(button(page,"确定")).toBeDisabled();
+  await codes.clear();
+  await button(page,"逐个搜索").click();
   await picker.getByRole("searchbox").fill("英语");
   await expect(picker.getByRole("checkbox",{name:/ENG4U/})).toBeDisabled();
   await picker.getByRole("searchbox").fill("计算机");
@@ -169,13 +382,18 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   await button(page,"确定").click();
   await selectCourses(page,3,"CHV2O");
   await semester(page,4).getByRole("button",{name:"选择课程"}).click();
+  await button(page,"批量输入").click();
+  await codes.fill("local");
   await button(page,"自定义课程").click();
+  await expect(picker.getByLabel("课程代码")).toHaveValue("LOCAL");
   await picker.getByLabel("课程代码").fill("Eng4u");
   await picker.getByLabel("课程名称").fill("Local elective");
   await button(page,"加入本学期").click();
   await expect(picker.getByRole("alert")).toContainText("已加入规划");
   await picker.getByLabel("课程代码").fill("LOCAL");
   await button(page,"加入本学期").click();
+  await expect(picker).toContainText("Local elective");
+  await button(page,"确定").click();
   await expect(page.locator(".semester-totals")).toContainText("4.5 学分");
   expect((await state(page)).courses).toHaveLength(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
@@ -196,7 +414,8 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   await expect(page).toHaveURL(/\/dashboard$/);
   expect((await state(page)).profile).toMatchObject({
     schoolName:"North School",schoolType:"online",currentGrade:"11",expectedGraduation:"2029-06-30",
-    program:"OSSD",locale:"zh",academicSetupPending:false,
+    program:"OSSD",locale:"zh",academicSetupPending:false, name:"林明", firstName:"明", lastName:"林",
+    birthDate:details.birthDate, enrollmentDate:details.enrollmentDate,
   });
   await workspace(page,"/courses");
   await expect(page.locator(".acad-profile")).toContainText("North School");
@@ -206,7 +425,7 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   await button(page,"保存更改").click();
   await expect(page.getByText(/学校官网请输入/)).toBeVisible();
   await expect(page.getByText("预计毕业日期不能早于入学日期。")).toBeVisible();
-  expect((await state(page)).profile.enrollmentDate).toBe("");
+  expect((await state(page)).profile.enrollmentDate).toBe(details.enrollmentDate);
   await page.getByLabel("学校官网",{exact:true}).fill("https://north.example");
   await page.getByLabel("入学日期").fill("2026-09-01");
   await page.getByLabel("学校课程要求").fill("完成毕业项目");
@@ -228,6 +447,16 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   await expect(page.locator("html")).toHaveAttribute("lang","zh-CN");
   await button(page,"English").click();
   await expect(page.locator("html")).toHaveAttribute("lang","en");
+  await workspace(page,"/settings");
+  await expect(page.getByLabel("First name")).toHaveValue("明");
+  await expect(page.getByLabel("Last name")).toHaveValue("林");
+  await expect(page.getByLabel("Date of birth")).toHaveValue(details.birthDate);
+  await expect(page.getByLabel("Age", {exact:true})).toHaveValue(String(details.age));
+  await page.getByLabel("Date of birth").fill("2008-01-01");
+  await expect(page.getByLabel("Age", {exact:true})).toHaveValue(String(details.age + 1));
+  await button(page,"Save changes").click();
+  await expect(page.getByRole("status")).toHaveText("Settings saved.");
+  expect((await state(page)).profile.birthDate).toBe("2008-01-01");
   await workspace(page,"/settings?tab=academic");
   await expect(page.getByLabel("School Website")).toHaveValue("https://north.example");
   await page.getByLabel("School Website").fill("");
@@ -237,8 +466,56 @@ test("Chinese setup saves all four semesters, fractional and custom courses, the
   expect((await state(page)).profile).toMatchObject({locale:"en",schoolWebsite:"",currentGrade:"",schoolRequirements:"完成毕业项目"});
 });
 
+test("signup saves specialist courses, school suffixes and a non-credit semester", async ({page}, info) => {
+  const signup = await page.request.post("/api/auth/register", {data:{
+    email:`${randomUUID()}@example.test`, password:randomUUID(), ...registration("Catalog", "student"), locale:"en",
+  }});
+  expect(signup.ok()).toBe(true);
+  await page.goto("/academic-setup");
+  await button(page, "Skip for now").click();
+  for (const [i, target] of ["5.5","0","0","0"].entries()) {
+    await semester(page,i+1).getByRole("spinbutton").fill(target);
+  }
+  const dialog = page.getByRole("dialog");
+  await semester(page,1).getByRole("button",{name:"Choose courses"}).click();
+  await dialog.getByLabel("Course codes").fill("IBU4T\nTNA4Y\nLKBBH");
+  await expect(dialog).toContainText("Introduction to Game Program/Design");
+  await button(page,"Search").click();
+  const search = dialog.getByRole("searchbox");
+  await search.fill("游戏开发");
+  await expect(dialog.getByRole("checkbox",{name:/IBU4T/})).toBeChecked();
+  await dialog.getByLabel("Filter by subject").selectOption("Dual Credits");
+  await search.fill("ENG4U1");
+  await button(page,"Clear filters").click();
+  await dialog.getByRole("checkbox",{name:/ENG4U1/}).check();
+  await button(page,"Enter codes").click();
+  await expect(dialog.getByLabel("Course codes")).toHaveValue("IBU4T\nTNA4Y\nLKBBH\nENG4U1");
+  await expect(dialog).toContainText("Apprenticeship dual credit");
+  await page.screenshot({path:info.outputPath("special-courses.png"), animations:"disabled"});
+  await button(page,"Done").click();
+  await page.setViewportSize({width:360,height:800});
+  await page.getByLabel("Credits for TNA4Y").selectOption("3");
+  await expect(semester(page,1)).toContainText("Matches target");
+  await semester(page,2).getByRole("button",{name:"Choose courses"}).click();
+  await dialog.getByLabel("Course codes").fill("KTTAN");
+  await expect(dialog).toContainText("0 credits");
+  await button(page,"Done").click();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
+  await page.screenshot({path:info.outputPath("special-plan-mobile.png"),fullPage:true});
+  await button(page,"Finish setup").click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const saved = await state(page);
+  expect(Object.fromEntries(saved.courses.map(c=>[c.code,c.credits]))).toEqual({
+    IBU4T:1, TNA4Y:3, LKBBH:0.5, ENG4U1:1, KTTAN:0,
+  });
+  await workspace(page, "/settings?tab=semesters");
+  await expect(semester(page,2)).toContainText("KTTAN");
+  await button(page,"Save plan").click();
+  await expect(page.getByRole("status")).toHaveText("Semester plan saved.");
+});
+
 test("the expanded catalog filters levels and subjects, preserves selections and fills new courses", async ({page}, info) => {
-  await workspace(page, "/");
+  await enterAsGuest(page);
   await workspace(page, "/settings?tab=semesters");
   await page.setViewportSize({width:360,height:800});
   for (const [i, target] of ["2", "0", "0", "0"].entries()) {
@@ -277,6 +554,11 @@ test("the expanded catalog filters levels and subjects, preserves selections and
   await expect(page.locator(".acad-course")).toHaveCount(1);
   await button(page,"Add course").click();
   const field = (name: string) => dialog.locator(`[name="${name}"]`);
+  await field("code").fill("TIC4T1");
+  await expect(field("name")).toHaveValue("Introduction to Robotics");
+  await expect(field("subject")).toHaveValue("Dual Credits");
+  await field("code").fill("KTTAN");
+  await expect(field("credits")).toHaveValue("0");
   await field("code").fill("CHV2O");
   await expect(field("name")).toHaveValue("Civics and Citizenship");
   await expect(field("credits")).toHaveValue("0.5");
@@ -292,7 +574,7 @@ test("the expanded catalog filters levels and subjects, preserves selections and
 });
 
 test("a returning student plans around completed courses and school templates without duplicating history", async ({page}, info) => {
-  await workspace(page);
+  await enterAsGuest(page);
   const course = await page.request.post("/api/courses",{data:{
     code:"ENG4U",name:"English",status:"Completed",school:"First School",
   }}).then(res=>res.json());
@@ -355,7 +637,7 @@ test("a returning student plans around completed courses and school templates wi
 });
 
 test("school templates create independent courses and changing schools preserves the complete study history", async ({page},info) => {
-  await workspace(page);
+  await enterAsGuest(page);
   await button(page,"简体中文").click();
   await expect(page.locator("html")).toHaveAttribute("lang","zh-CN");
   await workspace(page,"/settings?tab=academic");
@@ -430,7 +712,7 @@ test("school templates create independent courses and changing schools preserves
 });
 
 test("one graded assignment updates course, calendar, marks and contribution totals", async ({ page }) => {
-  await workspace(page);
+  await enterAsGuest(page);
   const dialog = page.getByRole("dialog");
   const input = (name: string) => dialog.locator(`[name="${name}"]`);
   const submit = async () => {
@@ -464,7 +746,7 @@ test("one graded assignment updates course, calendar, marks and contribution tot
 });
 
 test("pause, reload, resume and finish once, then remove the contribution", async ({ page }) => {
-  await workspace(page);
+  await enterAsGuest(page);
   await page.getByRole("link", { name: "Start studying" }).click();
   await button(page, "Start studying").click();
   await expect(button(page, "Finish")).toBeEnabled();
@@ -493,7 +775,7 @@ test("pause, reload, resume and finish once, then remove the contribution", asyn
 });
 
 test("a mobile student sees the most recent week, can open a date and change preferences", async ({ page }) => {
-  await workspace(page);
+  await enterAsGuest(page);
   await page.setViewportSize({ width: 360, height: 780 });
   const today = page.locator(".day-cell.is-today");
   await expect(today).toBeInViewport({ ratio: 0.95 });
@@ -527,7 +809,7 @@ test("a private upload needs consent and produces a traceable answer with a loca
   service.listen(Number(process.env.OSSD_E2E_PORT || 3218) + 1, "127.0.0.1");
   await once(service, "listening");
   try {
-    await workspace(page);
+    await enterAsGuest(page);
     await workspace(page, "/resources");
     await button(page, "Upload file").click();
     await page.locator("input[type=file]").setInputFiles({

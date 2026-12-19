@@ -1,4 +1,4 @@
-.admin-frame{min-height:100dvh;background:var(--bg);color:var(--text)}
+.admin-frame{--expanded-rail:268px;min-height:100dvh;background:var(--bg);color:var(--text)}
 .admin-frame .content{width:100%}
 .admin-scrim{border:0}
 .admin-brand{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:var(--bar);padding:0 20px;flex-shrink:0;border-bottom:1px solid var(--line)}
@@ -7,13 +7,12 @@
 .admin-panel-label{margin:0 18px;padding:9px 12px;font-size:12px;font-weight:650;letter-spacing:.02em;color:var(--text);background:var(--hover);border:1px solid var(--line);border-radius:6px}
 .admin-sidebar nav{padding-top:12px}
 .admin-sidebar nav h4{margin-top:16px;margin-bottom:6px}
-.admin-sidebar-footer{display:flex;flex-direction:column;gap:10px;padding:14px 18px 18px;border-top:1px solid var(--line)}
+.admin-sidebar-footer{display:flex;flex-direction:column;gap:10px;padding:14px 14px 18px;border-top:1px solid var(--line)}
 .admin-sidebar-user{display:flex;align-items:center;gap:10px;min-width:0}
 .admin-sidebar-user>span:last-child{display:flex;flex-direction:column;min-width:0}
 .admin-sidebar-user strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .admin-sidebar-user small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .admin-avatar{width:32px;height:32px;font-size:14px;background:var(--strong);color:var(--on-strong)}
-.admin-signout{justify-content:flex-start}
 .admin-topbar{min-height:var(--bar)}
 .admin-workspace-link{text-decoration:none}
 .admin-identity{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;white-space:nowrap;padding-left:4px}
@@ -192,7 +191,9 @@
   .admin-kv-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:760px){
+  .admin-frame .admin-sidebar{width:min(var(--expanded-rail),90vw)}
   .admin-brand{padding-inline:16px}
+  .admin-brand .admin-role-tag{display:none}
   .admin-identity{display:none}
   .admin-workspace-link span{display:none}
   .admin-workspace-link{padding-inline:10px}

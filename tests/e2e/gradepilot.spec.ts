@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { once } from "node:events";
+import { enterAsGuest } from "./guest";
 import { createServer } from "node:http";
 
 function providerAnswer(snapshot: any) {
@@ -83,8 +84,7 @@ test("GradePilot manages assessments, sync, goals, AI reports, analytics and mob
   await once(provider, "listening");
 
   try {
-    await page.goto("/");
-    await expect(page.locator(".frame[aria-busy=false]")).toBeVisible();
+    await enterAsGuest(page);
 
     const math = await api(page, "post", "/api/courses", { code: "MHF4U", name: "Advanced Functions" });
     const physics = await api(page, "post", "/api/courses", { code: "SPH4U", name: "Physics" });
@@ -252,8 +252,7 @@ test("GradePilot shows explicit empty and insufficient-data states and remains u
   test.setTimeout(90_000);
   page.on("pageerror", error => expect.soft(error.message).toBe(""));
   try {
-    await page.goto("/");
-    await expect(page.locator(".frame[aria-busy=false]")).toBeVisible();
+    await enterAsGuest(page);
     const course = await api(page, "post", "/api/courses", { code: "ENG4U", name: "English", targetGrade: 80, gradingRules: "Tests 100%" });
     await page.goto("/gradepilot");
     await expect(page.getByText("No graded GradePilot assessments yet.", { exact: false })).toBeVisible();

@@ -5,13 +5,14 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient, type User as SupabaseUser } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
+import { fullName, registrationSchema, type RegistrationDetails } from "@/lib/registration";
 import { anonKey, dataRoot, localMode, serviceKey, supabaseUrl, type User } from "./config";
 import { HttpError, secureCookies } from "./http";
 import {
   accountByEmail, changePassword, createLocalAccount, deleteLocalAccount, endLocalSession, invalidLogin,
   invalidReset, issueReset, limitAttempts, sessionUser, startLocalSession, validReset, type LocalSession,
 } from "./local-auth";
-import { signInProfile } from "./store";
+import { createCloudProfile, signInProfile } from "./store";
 import { ensureUserAccess } from "./user-access";
 
 const SESSION = "ossd-session";
@@ -120,7 +121,7 @@ async function signIn(commit: (session: LocalSession) => Promise<void>) {
   jar.set(SESSION, raw, options);
 }
 
-export async function guest(requestedLocale?: unknown) {
+async function guest(requestedLocale?: unknown) {
   if (!localMode) throw new HttpError(404, "Local accounts are disabled.");
   const locale = localeSchema.parse(requestedLocale);
   const existing = await currentUser();
@@ -221,12 +222,12 @@ async function localLogin(email: string, password: string) {
   return candidate;
 }
 
-async function localRegister(email: string, password: string, name: string, locale?: Locale) {
+async function localRegister(email: string, password: string, details: RegistrationDetails, locale?: Locale) {
   const user = await currentUser();
   const id = user?.guest ? user.id : randomUUID();
   const hash = await encode(password);
-  const account = { id, name, email, guest: false };
-  await signIn(session => createLocalAccount(account, hash, !!user?.guest, session, locale));
+  const account = { id, name: fullName(details), email, guest: false };
+  await signIn(session => createLocalAccount(account, hash, !!user?.guest, session, locale, details));
   await ensureUserAccess(account);
 }
 
@@ -272,18 +273,25 @@ export async function authenticate(action: string, input: Record<string, unknown
     }
     return { redirect: await destination(candidate, locale) };
   }
-  const name = z.string().trim().min(1).max(180).default("Student").parse(input.name);
+  const { age, ...details } = registrationSchema(locale).parse(input);
   if (localMode) {
-    await localRegister(email, password, name, locale);
+    await localRegister(email, password, details, locale);
     return { redirect: "/academic-setup" };
   }
   const signupLocale = locale ?? "en";
+  const name = fullName(details);
   const { data, error } = await (await authClient()).auth.signUp({
     email, password, options: {
       emailRedirectTo: callback.toString(), data: { name, ossdSignupLocale: signupLocale },
     },
   });
   if (error) throw new HttpError(400, error.message);
+  // Save private fields before email confirmation without putting them in session metadata.
+  // A masked duplicate signup can return a placeholder user with no identities.
+  const created = data.session?.user ?? data.user;
+  if (created && (data.session || created.identities?.length)) {
+    await createCloudProfile({ ...cloudUser(created), name, signupLocale }, details);
+  }
   if (!data.session) return { message: "Check your email to confirm your account, then sign in." };
   const registered = { ...cloudUser(data.session.user), signupLocale };
   await ensureUserAccess(registered);

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeft, BarChart3, Bot, Image as ImageIcon, Languages, LayoutDashboard, LogOut, Menu, Moon, Route,
+  ArrowLeft, BarChart3, Bot, Image as ImageIcon, Languages, LayoutDashboard, LogOut, Menu, Moon, PanelLeft, Route,
   ScrollText, Settings2, ShieldCheck, Sparkles, Sun, UsersRound, X,
 } from "lucide-react";
 import { api } from "@/lib/store";
@@ -65,6 +65,7 @@ export function AdminShell({ user, initialTheme, initialLocale, timezone, childr
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const [mini, setMini] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [theme, setThemeState] = useState(initialTheme);
   const [locale, setLocaleState] = useState(initialLocale);
@@ -85,6 +86,21 @@ export function AdminShell({ user, initialTheme, initialLocale, timezone, childr
   }, [pathname, current, t]);
 
   useEffect(() => () => clearTimeout(timeout.current), []);
+
+  useEffect(() => {
+    if (!drawer) return;
+    const mobile = window.matchMedia("(max-width: 760px)");
+    const close = () => setDrawer(false);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    mobile.addEventListener("change", close);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      mobile.removeEventListener("change", close);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [drawer]);
 
   const request = useMemo(() => {
     return function request<T>(path: string, body?: object, method?: string): Promise<T> {
@@ -125,44 +141,55 @@ export function AdminShell({ user, initialTheme, initialLocale, timezone, childr
 
   return <LocaleContext.Provider value={locale}>
     <AdminContext.Provider value={context}>
-      <div className={`frame admin-frame ${drawer ? "drawer" : ""}`} data-theme={theme}>
+      <div className={`frame admin-frame ${mini ? "mini" : ""} ${drawer ? "drawer" : ""}`} data-theme={theme}>
         {drawer && <button className="scrim admin-scrim" aria-label={t("Close navigation", "关闭导航")} onClick={() => setDrawer(false)} />}
         <aside className="sidebar admin-sidebar">
           <div className="admin-brand">
-            <Link href="/admin" className="brand" aria-label={appName}>
+            <Link href="/admin" className="brand" aria-label={appName} onClick={() => setDrawer(false)}>
               <span className="brand-mark"><i /><i /><i /><i /></span>
               <span>{appName}</span>
             </Link>
             <span className="admin-role-tag"><ShieldCheck size={13} />{t("Admin", "管理")}</span>
+            <button className="icon-btn mobile-only" aria-label={t("Close", "关闭")} onClick={() => setDrawer(false)}>
+              <X size={18} />
+            </button>
           </div>
-          <div className="admin-panel-label">{t("Admin Panel", "管理后台")}</div>
+          <span className="admin-panel-label">{t("Admin Panel", "管理后台")}</span>
           <nav aria-label={t("Admin navigation", "管理导航")}>
-            <Link href="/admin" aria-current={pathname === "/admin" ? "page" : undefined} onClick={() => setDrawer(false)}>
-              <LayoutDashboard size={18} />{t("Overview", "概览")}
+            <Link href="/admin" title={t("Overview", "概览")} aria-label={t("Overview", "概览")}
+              aria-current={pathname === "/admin" ? "page" : undefined} onClick={() => setDrawer(false)}>
+              <LayoutDashboard size={18} /><span>{t("Overview", "概览")}</span>
             </Link>
             {navigation.map(group => <div key={group.title.en}>
               <h4>{locale === "zh" ? group.title.zh : group.title.en}</h4>
               {group.links.map(link => {
                 const Icon = link.icon;
                 const active = isActive(pathname, link.href);
-                return <Link key={link.href} href={link.href} aria-current={active ? "page" : undefined}
+                const label = link[locale];
+                return <Link key={link.href} href={link.href} title={label} aria-label={label} aria-current={active ? "page" : undefined}
                   onClick={() => setDrawer(false)}>
-                  <Icon size={18} />{locale === "zh" ? link.zh : link.en}
+                  <Icon size={18} /><span>{label}</span>
                 </Link>;
               })}
             </div>)}
           </nav>
           <div className="admin-sidebar-footer">
-            <div className="admin-sidebar-user">
+            <span className="admin-sidebar-user">
               <span className="avatar admin-avatar">{user.name.trim().slice(0, 1).toUpperCase() || "A"}</span>
               <span><strong>{user.name}</strong><small>{user.email}</small></span>
-            </div>
-            <button className="btn small admin-signout" onClick={signOut}><LogOut size={15} />{t("Sign out", "退出登录")}</button>
+            </span>
+            <button className="btn small admin-signout" title={t("Sign out", "退出登录")} aria-label={t("Sign out", "退出登录")} onClick={signOut}>
+              <LogOut size={15} /><span>{t("Sign out", "退出登录")}</span>
+            </button>
           </div>
         </aside>
         <div className="workspace-body">
           <header className="topbar admin-topbar">
             <div className="row">
+              <button className="icon-btn desktop-only" title={t("Toggle sidebar", "切换侧栏")} aria-label={t("Toggle sidebar", "切换侧栏")}
+                onClick={() => setMini(value => !value)}>
+                <PanelLeft size={19} />
+              </button>
               <button className="icon-btn mobile-only" aria-label={t("Open navigation", "打开导航")} onClick={() => setDrawer(true)}>
                 <Menu size={21} />
               </button>

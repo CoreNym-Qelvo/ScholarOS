@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { registration } from "./registration-fixture";
 
 test("isolated SQLite workspaces, rollback, private file content and local vector search", async t => {
   const root = path.resolve(".cache");
@@ -105,13 +106,22 @@ test("isolated SQLite workspaces, rollback, private file content and local vecto
     const existing = (await getState(guest)).courses[0];
     const english = { targetCredits: 1, courses: [{ kind: "existing", courseId: existing.id }] };
     assert.equal((await plan([english, empty, empty, empty])).status, 200);
-    assert.deepEqual(await auth("register", { ...login, name: "Alex" }), { redirect: "/academic-setup" });
+    const details = registration("Alex", "Stone");
+    await assert.rejects(auth("register", { ...login, name: "Alex" }));
+    await assert.rejects(auth("register", { ...login, ...details, age: details.age + 1 }), /Age must match/);
+    assert.equal((await currentUser())!.guest, true);
+    assert.deepEqual(await auth("register", { ...login, ...details }), { redirect: "/academic-setup" });
     const student = (await currentUser())!;
     assert.equal(student.guest, false);
     assert.equal(student.id, guest.id);
     const converted = await getState(student);
     assert.equal(converted.profile.locale, "zh");
-    assert.equal(converted.profile.name, "Alex");
+    assert.equal(converted.profile.name, "Alex Stone");
+    assert.equal(converted.profile.firstName, "Alex");
+    assert.equal(converted.profile.lastName, "Stone");
+    assert.equal(converted.profile.birthDate, details.birthDate);
+    assert.equal(converted.profile.enrollmentDate, details.enrollmentDate);
+    assert.equal(Object.hasOwn(converted.profile, "age"), false);
     assert.equal(converted.profile.academicSetupPending, true);
     assert.equal(converted.courses.length, 1);
     assert.equal(converted.courseTemplates[0].school, "First");
@@ -142,10 +152,11 @@ test("isolated SQLite workspaces, rollback, private file content and local vecto
     assert.deepEqual(await auth("login", { ...login, locale: "en" }), { redirect: "/dashboard" });
     assert.equal((await getState(student)).profile.locale, "en");
     await auth("logout");
-    const fresh = { email: "new@example.test", password: randomUUID(), locale: "zh" };
+    const fresh = { email: "new@example.test", password: randomUUID(), locale: "zh", ...registration("明", "林") };
     assert.deepEqual(await auth("register", fresh), { redirect: "/academic-setup" });
     const setup = await getState((await currentUser())!);
     assert.equal(setup.profile.locale, "zh");
+    assert.equal(setup.profile.name, "林明");
     assert.equal(setup.profile.academicSetupPending, true);
     assert.deepEqual(setup.courses, []);
     await writeState((await currentUser())!, "profile.update", state => updateProfile(state, { semesterSetupStarted: true }));

@@ -2,11 +2,11 @@ import { z } from "zod";
 import { activities, byDate, heatmapRange, levelFor, summarize } from "@/lib/metrics";
 import { today } from "@/lib/dates";
 import { schemas, type Collection, type State } from "@/lib/model";
-import { authenticate, callback, deleteIdentity, guest, requireUser } from "@/server/auth";
+import { authenticate, callback, deleteIdentity, requireUser } from "@/server/auth";
 import { flushDeletedFiles, removeFile, serveFile, upload } from "@/server/files";
 import { getRules } from "@/server/rules";
 import { getState, writeState } from "@/server/store";
-import { createId, deleteRecord, missing, owned, saveRecord, saveSemesterPlan, study, updateProfile } from "@/server/mutations";
+import { createId, deleteRecord, importCompletedCourses, missing, owned, saveRecord, saveSemesterDraft, saveSemesterPlan, study, updateProfile } from "@/server/mutations";
 import { errorResponse, HttpError, json, readBody, validOrigin } from "@/server/http";
 
 export const runtime = "nodejs";
@@ -42,11 +42,7 @@ async function handle(request: Request, route: Route) {
   if (path.length > 2) throw missing();
   if (method !== "GET" && !validOrigin(request)) throw new HttpError(403, "Invalid request origin.");
   if (section === "auth" && arg) {
-    if (method === "GET" && arg === "guest") {
-      if (!validOrigin(request)) return redirect("/login");
-      await guest(url.searchParams.get("locale") ?? undefined);
-      return redirect("/dashboard");
-    }
+    if (method === "GET" && arg === "guest") return redirect("/login");
     if (method === "GET" && arg === "callback") return redirect(await callback(url));
     if (method === "POST" && arg === "delete") {
       const user = await requireUser(request);
@@ -81,6 +77,14 @@ async function handle(request: Request, route: Route) {
   if (section === "semester-plan" && method === "POST" && !arg) {
     const body = await readBody(request);
     return json(await writeState(user, "semester-plan.save", state => saveSemesterPlan(state, body, user.id, key)));
+  }
+  if (section === "semester-plan" && method === "POST" && arg === "draft") {
+    const { semesters } = await readBody(request);
+    return json(await writeState(user, "semester-plan.draft", state => saveSemesterDraft(state, semesters)));
+  }
+  if (section === "courses" && method === "POST" && arg === "import") {
+    const { text } = await readBody(request);
+    return json(await writeState(user, "courses.import", state => importCompletedCourses(state, text)));
   }
   if (method === "GET") {
     if (section === "graduation" && arg === "rules") return json(await getRules(user));

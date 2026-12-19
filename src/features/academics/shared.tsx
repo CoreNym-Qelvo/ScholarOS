@@ -19,6 +19,7 @@ const terms: Record<string, string> = {
   Geography: "地理", History: "历史", "Career Studies": "职业规划", Civics: "公民教育",
   Languages: "其他语言", "ESL / ELD": "ESL / ELD", "By level": "按级别",
   "Interdisciplinary Studies": "跨学科研究", "Indigenous Studies": "原住民研究",
+  "Dual Credits": "双学分课程", "Transfer Courses": "衔接课程", "Special Education": "特殊教育（非学分）",
 };
 
 export function term(t: Translate, value: string) {

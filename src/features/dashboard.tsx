@@ -35,8 +35,9 @@ function Welcome(){
     <div><h1>{hello}{t(", ","，")}{user.guest && p.name==="Student"?t("Student","同学"):p.name}<Icon size={25}/></h1>
       <div className="welcome-meta">{formatDate(now,p.timezone,p.locale,{dateStyle:"full"})}
         <i/>{p.semester || t(`${term} ${year}`,`${year} 年${term}学期`)}
-        <Link className="row" href={p.semesterPlan ? "/courses?tab=semesters" : "/settings?tab=semesters"}>
-          <CalendarRange size={15}/>{p.semesterPlan ? t("Semester plan","学期规划") : t("Plan four semesters","规划四个学期")}
+        <Link className="row" href={p.semesterPlan && !p.semesterDraft ? "/courses?tab=semesters" : "/settings?tab=semesters"}>
+          <CalendarRange size={15}/>{p.semesterDraft ? t("Continue semester draft","继续学期草稿") :
+            p.semesterPlan ? t("Semester plan","学期规划") : t("Plan four semesters","规划四个学期")}
         </Link></div></div>
     <div className="quick">
       <button className="btn violet" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Plus size={17}/>{t("Quick add","快速添加")}<ChevronDown size={15}/></button>

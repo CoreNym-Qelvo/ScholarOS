@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Profile } from "@/lib/model";
+import type { RegistrationDetails } from "@/lib/registration";
 import { localPostgres, type User } from "./config";
 import { atomic, pg, sqlite, type Transaction } from "./db";
 import { HttpError } from "./http";
@@ -55,6 +56,7 @@ function sqliteSession(id: string, session: LocalSession) {
 
 export async function createLocalAccount(
   user: User, passwordHash: string | null, upgrade: boolean, session: LocalSession, locale?: Profile["locale"],
+  details?: RegistrationDetails,
 ) {
   const { id, name } = user;
   const email = user.email || null;
@@ -77,7 +79,7 @@ export async function createLocalAccount(
       }
       await pgSession(tx, id, session);
       // Profile initialization switches to the restricted workspace role for the rest of this transaction.
-      await initializePostgresProfile(tx, user, locale);
+      await initializePostgresProfile(tx, user, locale, details);
     });
   }
   atomic(db => {
@@ -92,7 +94,7 @@ export async function createLocalAccount(
         .run(id, email, name, passwordHash, Date.now());
     }
     sqliteSession(id, session);
-    initializeLocalProfile(user, locale);
+    initializeLocalProfile(user, locale, details);
   });
 }
 

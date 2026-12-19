@@ -122,6 +122,7 @@ test("invalid semester choices never leave a partial plan or create courses", ()
   }
   invalid([semester(math), semester(), emptyTerm, emptyTerm], /at least one/);
   invalid([{ ...emptyTerm, courses: [math] }, emptyTerm, emptyTerm, emptyTerm], /zero target/);
+  invalid([{ ...emptyTerm, courses: [existing] }, emptyTerm, emptyTerm, emptyTerm], /zero target/);
   invalid([semester(existing), semester(existing), emptyTerm, emptyTerm], /only appear once/);
   invalid([semester(math), semester({ ...math, code: "m H f4 u" }), emptyTerm, emptyTerm], /only appear once/);
   invalid([semester(math), semester({ ...existing, courseId: dropped }), emptyTerm, emptyTerm], /Dropped/);

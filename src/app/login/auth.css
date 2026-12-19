@@ -6,6 +6,11 @@
 .auth-content h1{font-size:28px}
 .auth-content input{background:var(--surface);min-height:44px}
 .auth-content form{margin:26px 0}
+.auth-content.auth-register{width:min(440px,calc(100% - 44px));padding:14px 0 42px}
+.auth-register form{margin:20px 0;gap:14px}
+.auth-register .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.auth-register .birth-fields{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.auth-register input{min-width:0}
 .auth-content .btn{min-height:44px;font-size:14px}
 .auth-content a{color:var(--lilac);font-weight:520}
 .auth-content a:hover{text-decoration:underline;text-underline-offset:3px}

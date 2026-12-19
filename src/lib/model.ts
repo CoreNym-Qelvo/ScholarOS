@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { today } from "./dates";
+import { defaultTimezone } from "./registration";
 
 const title = z.string().trim().min(1).max(180);
 const text = z.string().max(16000).default("");
@@ -48,16 +50,22 @@ export const semesterInputSchema = z.object({
   targetCredits, courses: z.array(semesterCourse),
 }).refine(s => s.targetCredits === 0 || s.courses.length > 0,
   "Choose at least one course for each semester with a credit target.")
-  .refine(s => s.targetCredits !== 0 || !s.courses.length,
-    "A semester with zero target credits must have no courses.");
+  .refine(s => s.targetCredits !== 0 || s.courses.every(c => c.kind !== "new" || c.credits === 0),
+    "A semester with zero target credits can only include non-credit courses.");
 export const semesterPlanInputSchema = z.object({ semesters: z.array(semesterInputSchema).length(4) });
+export const semesterDraftSchema = z.array(z.object({
+  target: z.string().max(32), courses: z.array(semesterCourse).max(200),
+})).length(4);
 export type SemesterInput = z.infer<typeof semesterInputSchema>;
 export const profileSchema = z.object({
   name: title.default("Student"),
+  firstName: z.string().trim().max(180).default(""),
+  lastName: z.string().trim().max(180).default(""),
+  birthDate: date.refine(value => !value || value <= today(defaultTimezone), "Date of birth cannot be in the future."),
   avatar: z.string().max(200).regex(/^(|\/api\/uploads\/[0-9a-f-]+)$/).default(""),
   timezone: z.string().max(80).refine(value => {
     try { new Intl.DateTimeFormat("en",{ timeZone:value }); return true; } catch { return false; }
-  }).default("Asia/Shanghai"),
+  }).default(defaultTimezone),
   locale: z.enum(["en","zh"]).default("en"),
   theme: z.enum(["light","dark"]).default("dark"),
   // Only registration opts a workspace into onboarding. Old profiles and guests go straight to the hub.
@@ -65,6 +73,7 @@ export const profileSchema = z.object({
   semesterSetupStarted: z.boolean().default(false),
   // Removing a course can leave a target temporarily unfilled.
   semesterPlan: z.array(z.object({ targetCredits, courseIds: z.array(z.uuid()) })).length(4).nullable().default(null),
+  semesterDraft: semesterDraftSchema.nullable().default(null),
   schoolName: label,
   schoolType: z.enum(["",...schoolTypes]).default(""),
   schoolWebsite,
@@ -83,6 +92,8 @@ export const profileSchema = z.object({
   reminders: z.boolean().default(true),
   readNotifications: z.array(z.string().max(150)).max(2000).default([]),
   ruleId: label,
+}).refine(p => !p.enrollmentDate || p.enrollmentDate >= p.birthDate, {
+  path:["enrollmentDate"], message:"Enrollment cannot be before birth.",
 }).refine(p => !p.enrollmentDate || !p.expectedGraduation || p.expectedGraduation >= p.enrollmentDate, {
   path:["expectedGraduation"], message:"Expected graduation cannot be before enrollment.",
 });

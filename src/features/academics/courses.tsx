@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   BookOpen, CalendarClock, CalendarRange, ChartNoAxesCombined, ClipboardCheck, Clock3, CopyPlus, LibraryBig, Pencil,
-  BrainCircuit, Plus, School, Target, Trash2,
+  BrainCircuit, Import, Plus, School, Target, Trash2,
 } from "lucide-react";
 import { Empty, Loading, PageHeader } from "@/components/ui";
 import { matchesCourse } from "@/lib/course-catalog";
@@ -14,6 +14,7 @@ import { gradeFor, isDone } from "@/lib/metrics";
 import { codeKey, courseStatuses, gradeLevels, type Course, type CourseTemplate } from "@/lib/model";
 import { AcademicProfile, SchoolWebsite } from "./academic-profile";
 import { Assignments, isOverdue } from "./assignments";
+import { CompletedCourseImport } from "./course-import";
 import { Gradebook } from "./grades";
 import { semesterSummaries } from "./semesters";
 import { Back, Metric, options, percent, Progress, SearchBox, Tabs, Tag, term } from "./shared";
@@ -174,7 +175,9 @@ function SemesterPlan() {
   const { data,t } = useHub();
   const semesters = semesterSummaries(data.profile.semesterPlan,data.courses);
   if (!semesters.length) return <Empty icon={CalendarRange} title={t("No semester plan yet","尚未制定学期规划")}>
-    <Link className="btn primary" href="/settings?tab=semesters"><Plus size={16}/>{t("Plan semesters","开始规划")}</Link>
+    <Link className="btn primary" href="/settings?tab=semesters"><Plus size={16}/>
+      {data.profile.semesterDraft ? t("Continue semester draft","继续学期草稿") : t("Plan semesters","开始规划")}
+    </Link>
   </Empty>;
   const tones = ["mint","lilac","blue","peach"] as const;
   return <div className="grid2 acad-semesters">
@@ -201,12 +204,16 @@ function SemesterPlan() {
 
 export function Courses() {
   const { t, data, open } = useHub();
+  const [importOpen, setImportOpen] = useState(false);
   const router = useRouter();
   const tab = useSearchParams().get("tab");
   const current = tab === "templates" || tab === "semesters" ? tab : "courses";
   const templates = current === "templates";
   return <div className="acad stack acad-catalog">
     <PageHeader title={t("My Courses","我的课程")} subtitle={data.profile.semester}>
+      {current === "courses" && <button className="btn" onClick={() => setImportOpen(true)}>
+        <Import size={16}/>{t("Import completed courses","导入已修课程")}
+      </button>}
       {current === "semesters" ? data.profile.semesterPlan && <Link className="btn primary" href="/settings?tab=semesters">
         <Pencil size={16}/>{t("Edit plan","编辑规划")}
       </Link> : <button className="btn primary" onClick={() => open(templates ? "courseTemplate" : "course")}>
@@ -219,6 +226,7 @@ export function Courses() {
       ["templates",t("School templates","学校课程模板"),LibraryBig],
     ]} active={current} onSelect={tab => router.replace(tab === "courses" ? "/courses" : `/courses?tab=${tab}`,{scroll:false})}/>
     {current === "semesters" ? <SemesterPlan/> : <CourseList templates={templates} key={current}/>}
+    {importOpen && <CompletedCourseImport onClose={() => setImportOpen(false)}/>}
   </div>;
 }
 

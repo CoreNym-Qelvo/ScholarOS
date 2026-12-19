@@ -16,7 +16,10 @@ export function profileError(issue: ProfileIssue, t: Translate) {
       return issue.code === "custom"
         ? t("Expected graduation cannot be before enrollment.", "预计毕业日期不能早于入学日期。")
         : t("Check your expected graduation date.", "请检查预计毕业日期。");
-    case "enrollmentDate": return t("Check your enrollment date.", "请检查入学日期。");
+    case "birthDate": return t("Enter a valid date of birth on or before today.", "请填写有效的出生日期，不能晚于今天。");
+    case "enrollmentDate": return issue.code === "custom"
+      ? t("Enrollment cannot be before birth.", "入学日期不能早于出生日期。")
+      : t("Check your enrollment date.", "请检查入学日期。");
     case "name": return t("Enter your display name.", "请输入昵称。");
     case "dailyGoal": return t("Enter a daily goal of 1 to 1,440 minutes.", "每日目标应在 1 到 1440 分钟之间。");
     case "weeklyGoal": return t("Enter a weekly goal of 0 to 168 hours.", "每周目标应在 0 到 168 小时之间。");

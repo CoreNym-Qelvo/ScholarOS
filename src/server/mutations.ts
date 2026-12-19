@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { completedCoursePreview, importError, maxImportLength, maxImportRows } from "@/lib/completed-courses";
 import { elapsed, gradeItems, isDone } from "@/lib/metrics";
 import {
-  codeKey, courseColors, profileSchema, schemas, semesterPlanInputSchema,
+  codeKey, courseColors, profileSchema, schemas, semesterDraftSchema, semesterPlanInputSchema,
   type Collection, type Course, type Entity, type Session, type State,
 } from "@/lib/model";
 import { HttpError } from "./http";
@@ -25,11 +26,12 @@ export function owned<T extends { id: string }>(items: T[], id: string) {
 }
 
 export function updateProfile(state: State, input: Record<string, unknown>) {
-  if (Object.hasOwn(input, "semesterPlan") || (state.profile.academicSetupPending && input.academicSetupPending === false)) {
+  if (Object.hasOwn(input, "semesterPlan") || Object.hasOwn(input, "semesterDraft") ||
+      (state.profile.academicSetupPending && input.academicSetupPending === false)) {
     throw invalid("Use the semester planner to update your plan.");
   }
   const profile = profileSchema.parse({ ...state.profile, ...input });
-  // Only registration starts setup and only a valid four-semester plan completes it.
+  // Only registration starts setup. The planner can finish it with a draft or a full plan.
   profile.academicSetupPending = state.profile.academicSetupPending;
   if (!profile.academicSetupPending) profile.semesterSetupStarted = false;
   if (profile.avatar) {
@@ -40,6 +42,17 @@ export function updateProfile(state: State, input: Record<string, unknown>) {
 }
 
 const duplicateCourse = () => invalid("Each course code can only appear once in the semester plan.");
+
+export function saveSemesterDraft(state: State, input: unknown) {
+  const { profile } = state;
+  if (profile.academicSetupPending && !profile.semesterSetupStarted) {
+    throw invalid("Continue from academic setup before saving your semester draft.");
+  }
+  profile.semesterDraft = semesterDraftSchema.parse(input);
+  profile.academicSetupPending = false;
+  profile.semesterSetupStarted = false;
+  return profile;
+}
 
 export function saveSemesterPlan(state: State, input: unknown, owner: string, key?: string | null) {
   const { profile } = state;
@@ -71,6 +84,9 @@ export function saveSemesterPlan(state: State, input: unknown, owner: string, ke
         : { ...choice, school: profile.schoolName, schoolWebsite: profile.schoolWebsite,
             gradeLevel: choice.gradeLevel || profile.currentGrade };
       if (!source) throw missing();
+      if (targetCredits === 0 && source.credits > 0) {
+        throw invalid("A semester with zero target credits can only include non-credit courses.");
+      }
       const code = codeKey(source.code);
       if (selected.has(code)) throw duplicateCourse();
       selected.add(code);
@@ -101,6 +117,7 @@ export function saveSemesterPlan(state: State, input: unknown, owner: string, ke
 
   state.courses.unshift(...added);
   profile.semesterPlan = plan;
+  profile.semesterDraft = null;
   profile.academicSetupPending = false;
   profile.semesterSetupStarted = false;
   return profile;
@@ -175,6 +192,35 @@ export function saveRecord(
   if (prev) records[records.indexOf(prev)] = item;
   else records.unshift(item);
   return item;
+}
+
+export function importCompletedCourses(state: State, input: unknown) {
+  const text = z.string().max(maxImportLength).parse(input);
+  const rows = completedCoursePreview(text, state.courses);
+  if (!rows.length || rows.length > maxImportRows) {
+    throw invalid(state.profile.locale === "zh" ? "每次请导入 1 到 100 门课程。" : "Import 1 to 100 courses at a time.");
+  }
+  const problem = rows.find(row => "error" in row);
+  if (problem && "error" in problem) {
+    throw invalid(`#${problem.line} ${importError(problem.error, state.profile.locale)}`);
+  }
+
+  let imported = 0;
+  for (const row of rows) {
+    if (!("course" in row) || row.existing) continue;
+    const { score, ...course } = row.course;
+    const courseId = randomUUID();
+    const color = courseColors[state.courses.length % courseColors.length];
+    saveRecord(state, "courses", courseId, { ...course, color, status: "Completed" }, true);
+    if (score !== null) {
+      saveRecord(state, "grades", randomUUID(), {
+        courseId, title: state.profile.locale === "zh" ? "导入的课程总评" : "Imported final grade",
+        category: "Final Grade", score, maxScore: 100, weight: 100, status: "Graded",
+      }, true);
+    }
+    imported++;
+  }
+  return { imported, skipped: rows.length - imported };
 }
 
 function applyDates(state: State, item: AnyEntity, prev: AnyEntity | undefined, now: string) {

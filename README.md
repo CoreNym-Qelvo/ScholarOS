@@ -11,6 +11,18 @@ ScholarOS is a high-school academic workspace: courses, assignments, grades, cal
 - **unpdf**, **@napi-rs/canvas**, **sharp** for PDF rendering, OCR preprocessing, and image handling
 - Tests: Node's test runner via `tsx`, and Playwright for end-to-end flows
 
+## Registration
+
+New accounts require a first name, last name, date of birth, age in whole years, and school enrollment date. The form fills in the age from the birthday and checks any manual edits. The profile stores the birthday and calculates the current age when shown. You can edit your names and birthday under **Settings → Profile** and your enrollment date under **Settings → Academic settings**. Existing accounts can sign in without completing these fields.
+
+## Ontario course catalog
+
+During academic setup, enter one course code per line or switch to **Search** to choose courses individually. Search covers the whole catalog before the first 60 matches are shown. For a school code such as `ENG4U1`, ScholarOS checks for an exact course or template first. If none exists, it uses the provincial code `ENG4U` for the details and keeps the full school code.
+
+The catalog combines Ontario's [ministry-defined courses](https://data.ontario.ca/en/dataset/ministry-defined-courses), [locally developed courses](https://data.ontario.ca/en/dataset/locally-developed-courses), [2018–19 to 2024–25 enrolment records](https://data.ontario.ca/en/dataset/course-enrolment-in-secondary-schools) and historical transcript codes. Contains information licensed under the [Open Government Licence – Ontario](https://www.ontario.ca/page/open-government-licence-ontario). Availability varies by school and year. Equivalency and recognition records are excluded from course selection.
+
+Non-credit courses count as zero. Check the credit values for transfer and dual-credit courses against your school's offering and adjust estimates on the semester card before saving. The [2025–26 dual-credit list](https://iject.ca/resources/docs/DCCC_2025-26_EL/DCC_2025_2026_Aug_21_ENG.pdf) gives examples of institution-specific values.
+
 ## AI Learning Assistant
 
 Open **AI Learning** in the sidebar and choose a course. Every course has its own workspace; materials, concepts, conversations, quizzes, and review schedules never mix across courses.

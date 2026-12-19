@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { emptyState, profileSchema, type State, type Collection, type Profile } from "@/lib/model";
 import { activities } from "@/lib/metrics";
+import type { RegistrationDetails } from "@/lib/registration";
 import { sqliteMode, type User } from "./config";
 import { atomic, setOwner, sqlite, withOwner, type Transaction as Tx } from "./db";
 import { profiles, tables } from "./tables";
@@ -15,15 +16,16 @@ function localState(user: User): State {
 }
 
 // Called inside the same transaction as local account creation or guest conversion.
-function initializeProfile(profile: Profile, user: User, locale?: Profile["locale"]) {
-  profile.name = user.name;
-  profile.academicSetupPending = !user.guest;
-  if (locale) profile.locale = locale;
+function initialProfile(user: User, locale?: Profile["locale"], details?: RegistrationDetails, existing?: unknown) {
+  const profile = profileSchema.parse(existing ?? {});
+  return profileSchema.parse({
+    ...profile, ...details, name: user.name, academicSetupPending: !user.guest, locale: locale ?? profile.locale,
+  });
 }
 
-export function initializeLocalProfile(user: User, locale?: Profile["locale"]) {
+export function initializeLocalProfile(user: User, locale?: Profile["locale"], details?: RegistrationDetails) {
   const state = localState(user);
-  initializeProfile(state.profile, user, locale);
+  state.profile = initialProfile(user, locale, details, state.profile);
   persistLocal(user, state);
 }
 
@@ -49,10 +51,16 @@ async function persistProfile(tx: Tx, user: User, profile: Profile) {
     .onConflictDoUpdate({ target: profiles.userId, set: { data: profile } });
 }
 
-export async function initializePostgresProfile(tx: Tx, user: User, locale?: Profile["locale"]) {
+export async function createCloudProfile(user: User, details: RegistrationDetails) {
+  const data = initialProfile(user, user.signupLocale, details);
+  await withOwner(user, async tx => {
+    await tx.insert(profiles).values({ userId: user.id, data }).onConflictDoNothing();
+  }, true);
+}
+
+export async function initializePostgresProfile(tx: Tx, user: User, locale?: Profile["locale"], details?: RegistrationDetails) {
   await setOwner(tx, user, true);
-  const profile = cloudProfile(user, await readProfile(tx, user));
-  initializeProfile(profile, user, locale);
+  const profile = initialProfile(user, locale, details, await readProfile(tx, user));
   await persistProfile(tx, user, profile);
 }
 

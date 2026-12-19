@@ -2,32 +2,39 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, CalendarRange, Check, CircleCheck, Minus, Plus, Target, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarRange, Check, CircleCheck, Minus, Plus, Save, Target, X } from "lucide-react";
 import { Tip } from "@/components/ui";
-import { codeKey, semesterPlanInputSchema } from "@/lib/model";
+import { codeKey, semesterDraftSchema, semesterPlanInputSchema } from "@/lib/model";
 import { useHub } from "@/lib/store";
-import { choiceDetails, choiceId, creditSum, draftSchema, planDraft, type SemesterDraft } from "./semester-options";
+import { choiceDetails, choiceId, creditSum, planDraft, type SemesterDraft } from "./semester-options";
 import { SemesterPicker } from "./semester-picker";
+import { SemesterGraduationPreview } from "./semester-graduation-preview";
 import "./semester-planner.css";
 
 type Setup = { disabled: boolean; onBack: () => void; onSaving: (value: boolean) => void };
+
+function hasVariableCredits(course: SemesterDraft["courses"][number]) {
+  return course.kind === "new" && (course.subject === "Dual Credits" || course.subject === "Transfer Courses");
+}
 
 export function SemesterPlanner({ setup }: { setup?: Setup }) {
   const { data, t, user, command, toast } = useHub();
   const [edits, setEdits] = useState<SemesterDraft[]>();
   const [picker, setPicker] = useState<number>();
+  const [bulk, setBulk] = useState(!!setup);
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const draftKey = setup ? `ossd:semester-draft:${user.id}` : "";
-  const draft = edits ?? planDraft(data.profile.semesterPlan);
+  const savedDraft = data.profile.semesterDraft;
+  const draft = edits ?? savedDraft ?? planDraft(data.profile.semesterPlan);
   const disabled = saving || setup?.disabled;
 
   useEffect(() => {
     if (!draftKey) return;
     try {
       const stored = sessionStorage.getItem(draftKey);
-      if (stored) setEdits(draftSchema.parse(JSON.parse(stored)));
+      if (stored) setEdits(semesterDraftSchema.parse(JSON.parse(stored)));
     } catch { /* A missing or invalid draft falls back to the saved plan. */ }
   }, [draftKey]);
 
@@ -52,7 +59,7 @@ export function SemesterPlanner({ setup }: { setup?: Setup }) {
         t("Remove the duplicate and choose it from My courses.","请移除重复课程，再从我的课程中选择。") : "";
     const error = !valid ? t("Enter a target from 0 to 30.","请填写 0 至 30 之间的目标学分。")
       : value > 0 && !courses.length ? t("Choose at least one course.","请至少选择一门课程。")
-      : value === 0 && courses.length ? t("Remove these courses or raise your target.","请移除本学期的课程或提高目标学分。")
+      : value === 0 && credits > 0 ? t("Remove these courses or raise your target. Only non-credit courses count as zero.","目标为 0 时只能选择非学分课程，请移除有学分的课程或提高目标。")
       : stale;
     const show = !!error && (showErrors || !!stale || (target !== "" && (!valid || value === 0)));
     return { target, courses, details, value, valid, credits, gap, error, show };
@@ -73,10 +80,15 @@ export function SemesterPlanner({ setup }: { setup?: Setup }) {
       requestAnimationFrame(()=>form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());
       return;
     }
+    await savePlan("semester-plan", result.data);
+  }
+
+  async function savePlan(endpoint: "semester-plan" | "semester-plan/draft", payload: object) {
+    if (disabled) return;
     setSaving(true);
     setup?.onSaving(true);
     try {
-      await command("semester-plan", result.data);
+      await command(endpoint, payload);
       if (setup) {
         try { sessionStorage.removeItem(draftKey); } catch { /* Storage may be disabled. */ }
         location.replace("/dashboard");
@@ -84,17 +96,17 @@ export function SemesterPlanner({ setup }: { setup?: Setup }) {
       }
       setEdits(undefined);
       setShowErrors(false);
-      toast(t("Semester plan saved.","学期规划已保存。"));
+      toast(endpoint.endsWith("/draft") ? t("Draft saved.","草稿已保存。") : t("Semester plan saved.","学期规划已保存。"));
     } catch { /* The workspace displays the server error. */ }
     setSaving(false);
     setup?.onSaving(false);
   }
 
   return <div className="semester-planner">
-    {!setup && <h2>{t("Four-semester plan","四学期规划")}</h2>}
+    {!setup && <h2>{savedDraft ? t("Continue your semester draft","继续编辑学期草稿") : t("Four-semester plan","四学期规划")}</h2>}
     <div className="between semester-intro">
-      <p className="muted">{t("Plan your credits and courses for each semester. A target of 0 means no courses.",
-        "为每个学期设定目标学分并选课。没有课程的学期填 0。")}</p>
+      <p className="muted">{t("Plan your credits and courses for each semester. Enter 0 for an empty semester or non-credit courses only.",
+        "为每个学期设定目标学分并选课。没有课程或只选非学分课程的学期填 0。")}</p>
       {!setup && data.profile.semesterPlan && <Link className="row" href="/courses?tab=semesters">
         {t("View plan","查看规划")}<ArrowRight size={15}/>
       </Link>}
@@ -136,20 +148,28 @@ export function SemesterPlanner({ setup }: { setup?: Setup }) {
                   const remove = t(`Remove ${c?.code ?? "course"} from plan`,`从规划移除 ${c?.code ?? "课程"}`);
                   return <li key={choiceId(item)}>
                     <span>{c ? <><b>{c.code}</b> {c.name}</> : t("Course unavailable","课程已失效")}</span>
-                    <small>{c && creditText(c.credits)}</small>
+                    {item.kind === "new" && hasVariableCredits(item) ?
+                      <select className="semester-course-credits" aria-label={t(`Credits for ${item.code}`,`${item.code} 学分`)}
+                        value={item.credits} onChange={event=>change(index, {courses:courses.map((course,j) =>
+                          i === j ? {...item,credits:Number(event.target.value)} : course)})}>
+                        {[0.5,1,1.5,2,2.5,3,3.5,4].map(n=><option key={n} value={n}>{creditText(n)}</option>)}
+                      </select> : <small>{c && creditText(c.credits)}</small>}
                     <Tip label={remove}><button type="button" className="icon-btn" aria-label={remove}
                       onClick={()=>change(index,{courses:courses.filter((_, j)=>i!==j)})}><X size={15}/></button></Tip>
                   </li>;
                 })}
               </ul>}
+              {courses.some(hasVariableCredits) && <small className="muted">{t(
+                "Dual and transfer credits are estimates. Check your school’s values and adjust them here.",
+                "双学分和衔接课程的学分为预估值，请按学校提供的学分调整。")}</small>}
               {show && <p className="semester-error" role="alert" id={errorId}>{error}</p>}
               <div className="between semester-choose">
                 <small data-extra={gap<0}>
                   {!valid ? t("No target yet","尚未设定目标") : gap>0 ? t(`${creditText(gap)} short`,`还差 ${creditText(gap)}`) :
                     gap<0 ? t(`${creditText(-gap)} over`,`超出 ${creditText(-gap)}`) :
-                    value===0 ? t("No courses","不选课") : t("Matches target","符合目标")}
+                    value===0 && !courses.length ? t("No courses","不选课") : t("Matches target","符合目标")}
                 </small>
-                <button type="button" className="btn" onClick={()=>setPicker(index)} disabled={value===0 && !courses.length}
+                <button type="button" className="btn" onClick={()=>setPicker(index)}
                   aria-invalid={show && valid && value>0} aria-describedby={show ? errorId : undefined}>
                   <BookOpen size={16}/>{t("Choose courses","选择课程")}
                 </button>
@@ -164,17 +184,24 @@ export function SemesterPlanner({ setup }: { setup?: Setup }) {
           <span className="muted">{t(`(${count} ${count===1?"course":"courses"})`,`（${count} 门课）`)}</span>
         </span>
       </div>
+      <SemesterGraduationPreview draft={draft} setup={!!setup} disabled={disabled}/>
       <div className="between semester-submit">
         {setup ? <button type="button" className="row setup-skip" disabled={disabled} onClick={setup.onBack}>
           <ArrowLeft size={16}/>{t("Back","上一步")}
         </button> : <button type="button" className="row muted" disabled={disabled || !edits}
           onClick={()=>{setEdits(undefined);setShowErrors(false);}}>{t("Discard changes","放弃更改")}</button>}
-        <button className="btn primary" type="submit" disabled={disabled}>
-          <Check size={17}/>{saving ? t("Saving...","保存中…") : setup ? t("Finish setup","完成设置") : t("Save plan","保存规划")}
-        </button>
+        <div className="actions">
+          <button className="btn" type="button" disabled={disabled || (!setup && !edits)}
+            onClick={() => void savePlan("semester-plan/draft", { semesters: draft })}>
+            <Save size={16}/>{setup ? t("Save draft and continue","保存草稿并继续") : t("Save draft","保存草稿")}
+          </button>
+          <button className="btn primary" type="submit" disabled={disabled}>
+            <Check size={17}/>{saving ? t("Saving...","保存中…") : setup ? t("Finish setup","完成设置") : t("Save plan","保存规划")}
+          </button>
+        </div>
       </div>
     </form>
-    {picker !== undefined && <SemesterPicker semester={picker} draft={draft} onClose={()=>setPicker(undefined)}
+    {picker !== undefined && <SemesterPicker semester={picker} draft={draft} bulk={bulk} onBulkChange={setBulk} onClose={()=>setPicker(undefined)}
       onApply={courses=>{change(picker,{courses});setPicker(undefined);}}/>}
   </div>;
 }
