@@ -1,0 +1,101 @@
+.learn-tools,.learn-actions,.learn-tags,.learn-item,.learn-search,.learn-consent,.learn-thread{display:flex;align-items:center;gap:10px;min-width:0}
+.page-heading+:is(.learn-library,.learn-chat,.learn-esl){margin-top:18px}
+.learn-tools,.learn-actions,.learn-tags{flex-wrap:wrap}
+.learn-tools>select{max-width:min(100%,230px);width:auto;min-width:130px;text-overflow:ellipsis}
+.learn-tools .learn-search{position:relative;color:var(--muted);flex:1 1 200px}
+.learn-search>svg{position:absolute;left:12px}
+.learn-search input{padding-left:37px}
+.learn-item{padding:17px 0;border-top:1px solid var(--line);gap:14px}
+.learn-item:last-child{padding-bottom:0}
+.learn-actions{gap:2px}
+.learn-info{min-width:0;flex:1;overflow-wrap:anywhere}
+.learn-wrap,.learn-title,.learn-source,.learn-tags .badge,.learn-error{overflow-wrap:anywhere}
+.learn-meta,.learn-source{color:var(--muted);font-size:12px;margin-top:3px}
+.learn-title{font-weight:570;text-align:left;max-width:100%}
+.learn-title:hover,.learn-source:hover,.learn-consent:is(a):hover{color:var(--accent)}
+.learn-source{color:var(--blue);text-align:left}
+.learn-tools .learn-source{margin:0}
+.learn-tags{gap:6px;margin-top:7px}
+.learn-tags .badge:hover{color:var(--text)}
+.learn-actions .learn-active,.learn-tools .learn-active{color:var(--peach)}
+.learn-file{width:40px;height:44px;background:color-mix(in srgb,var(--blue) 13%,transparent);color:var(--blue);display:grid;place-items:center;flex-shrink:0;border-radius:6px}
+.learn-file.note{background:color-mix(in srgb,var(--lilac) 13%,transparent);color:var(--lilac)}
+.learn-progress{width:100%;height:6px;accent-color:var(--accent)}
+.learn-picker{position:relative;display:flex;align-items:center;gap:10px;min-width:0}
+.learn-picker .btn{flex-shrink:0}
+.learn-picker:hover .btn{background:var(--hover)}
+.learn-picker:focus-within .btn{outline:2px solid var(--accent);outline-offset:2px}
+.learn-picker input{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+.learn-error{color:var(--red)}
+.learn-consent{color:var(--lilac);font-size:13px}
+.learn-editor{background:var(--bg);border:1px solid var(--line);border-radius:6px;min-width:0}
+.learn-editor>.learn-tools{border-bottom:1px solid var(--line);padding:5px 8px;justify-content:space-between}
+.learn-editor textarea,.learn-editor .tiptap{padding:13px;min-height:190px;max-height:42vh;overflow:auto}
+.learn-editor textarea{font-family:monospace;border:none}
+.learn-editor .tiptap:focus{outline:0}
+.learn-editor:focus-within{border-color:var(--lilac)}
+.learn-editor .tiptap img{max-width:100%;max-height:320px;object-fit:contain}
+.learn-editor .tiptap a:is([href^="/notes#"],[href^="/api/uploads/"]){color:var(--blue);text-decoration:underline;cursor:pointer}
+.learn-prose,.learn-original{min-width:0;overflow-wrap:anywhere;line-height:1.65}
+.learn-original,.learn-prose pre{white-space:pre-wrap}
+.learn-prose :is(ol,ul){padding-left:22px}
+.learn-prose ol{list-style:decimal}
+.learn-prose ul{list-style:disc}
+.learn-prose :is(h1,h2,h3){margin:12px 0 6px;font-size:16px}
+.learn-prose h1{font-size:19px}
+.learn-prose :is(p,ol,ul,blockquote,hr,pre)+*{margin-top:8px}
+.learn-prose blockquote{border-left:2px solid var(--lilac);padding-left:12px;color:var(--muted)}
+.learn-prose code{background:var(--hover);border-radius:3px;padding:1px 4px}
+.learn-info .learn-prose{margin-top:8px}
+.learn-chat{display:grid;grid-template-columns:minmax(176px,22%) minmax(0,1fr);gap:22px;min-width:0}
+.learn-chat .learn-tools>select{flex:1 1 150px;max-width:100%}
+.learn-history{min-width:0;max-height:54dvh;overflow:auto}
+.learn-history>strong{display:block;font-size:13px;padding:4px 0 10px}
+.learn-history>.between{border-radius:6px;padding:4px 2px 4px 10px}
+.learn-history>.between:hover,.learn-history .current{background:var(--hover)}
+.learn-thread{flex:1;min-height:34px;text-align:left}
+.learn-thread span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.learn-transcript{min-height:240px;height:clamp(240px,48dvh,720px);overflow:auto;scrollbar-gutter:stable}
+.learn-transcript .blank-state{min-height:100%}
+.learn-transcript .blank-state>svg,.learn-message.assistant>strong{color:var(--lilac)}
+.learn-message{padding:14px 0;display:grid;gap:8px}
+.learn-message+.learn-message{border-top:1px solid var(--line)}
+.learn-message.user>strong{color:var(--mint)}
+.learn-composer{position:relative;display:flex}
+.learn-composer textarea{min-height:88px;padding-right:65px}
+.learn-composer button{position:absolute;right:10px;bottom:10px;width:38px;padding:0}
+.learn-card{padding:40px 10px;align-items:center;text-align:center;overflow-wrap:anywhere}
+.learn-card h2{font-size:24px;max-width:100%}
+.learn-card .learn-prose{max-width:600px}
+.learn-history summary,.learn-draft summary{cursor:pointer}
+.learn-draft{padding:15px 0;border-bottom:1px solid var(--line)}
+.learn-draft .form-grid{margin:15px 0}
+.learn-spin{animation:learn-spin 1s linear infinite}
+@keyframes learn-spin{to{transform:rotate(360deg)}}
+@media(max-width:990px){
+  .learn-chat{grid-template-columns:1fr;gap:16px}
+  .learn-chat aside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .learn-chat .learn-history{max-height:126px}
+}
+@media(max-width:620px){
+  .learn-item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:flex-start}
+  .learn-item>.learn-actions{grid-column:1/-1;justify-content:flex-end}
+  .learn-item .learn-info:first-child{grid-column:1/-1}
+  .learn-item .learn-file{width:35px;height:38px}
+  .learn-tools>select{flex:1 1 120px;min-width:110px;max-width:100%}
+  .learn-tools .learn-search{flex-basis:100%}
+  .learn-esl .learn-tools>select:first-child{flex-basis:100%}
+  .learn-chat aside{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
+  .learn-chat .learn-history{max-height:92px}
+  .learn-chat .learn-history>strong{padding:1px 0 9px}
+  .learn-chat .learn-history p{font-size:12px}
+  .learn-chat .learn-tools>select{font-size:13px;min-height:36px}
+  .learn-chat .learn-transcript{min-height:140px;height:clamp(140px,calc(100dvh - 590px),320px)}
+  .learn-chat .learn-transcript .blank-state{padding:14px 0}
+  .learn-chat .panel{gap:12px}
+  .learn-card .learn-prose{max-width:100%}
+  .learn-editor .learn-tools{gap:5px}
+  .learn-editor .learn-actions{flex-wrap:nowrap;overflow-x:auto}
+  .learn-editor .learn-actions .icon-btn{width:29px;min-height:32px}
+  .learn-editor textarea,.learn-editor .tiptap{min-height:120px}
+}

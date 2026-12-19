@@ -1,0 +1,20 @@
+[
+  {
+    "id":"on-2025","jurisdiction":"Ontario","version":"2025-26","pathway":"OSSD · Grade 9 from 2025","effectiveFrom":"2025-09-01","effectiveTo":null,"requiredCredits":30,"electives":13,
+    "groups":[{"name":"English","credits":4},{"name":"Mathematics","credits":3},{"name":"Science","credits":2},{"name":"Technological education (Grade 9 or 10)","credits":1},{"name":"Canadian history","credits":1},{"name":"Canadian geography","credits":1},{"name":"Arts","credits":1},{"name":"Health and physical education","credits":1},{"name":"French as a second language","credits":1},{"name":"Career studies","credits":0.5},{"name":"Civics and citizenship","credits":0.5},{"name":"STEM-related course group","credits":1}],
+    "other":["Literacy requirement","40 hours of community involvement","2 online learning credits or exemption","Financial literacy requirement"],
+    "source":"https://www.ontario.ca/page/earning-your-high-school-diploma"
+  },
+  {
+    "id":"on-2024","jurisdiction":"Ontario","version":"2024-25","pathway":"OSSD · Grade 9 in 2024","effectiveFrom":"2024-09-01","effectiveTo":"2025-08-31","requiredCredits":30,"electives":13,
+    "groups":[{"name":"English","credits":4},{"name":"Mathematics","credits":3},{"name":"Science","credits":2},{"name":"Technological education (Grade 9 or 10)","credits":1},{"name":"Canadian history","credits":1},{"name":"Canadian geography","credits":1},{"name":"Arts","credits":1},{"name":"Health and physical education","credits":1},{"name":"French as a second language","credits":1},{"name":"Career studies","credits":0.5},{"name":"Civics and citizenship","credits":0.5},{"name":"STEM-related course group","credits":1}],
+    "other":["Literacy requirement","40 hours of community involvement","2 online learning credits or exemption"],
+    "source":"https://www.ontario.ca/page/earning-your-high-school-diploma"
+  },
+  {
+    "id":"on-2020","jurisdiction":"Ontario","version":"2020-23","pathway":"OSSD · Grade 9 in 2020–2023","effectiveFrom":"2020-09-01","effectiveTo":"2024-08-31","requiredCredits":30,"electives":12,
+    "groups":[{"name":"English","credits":4},{"name":"Mathematics","credits":3},{"name":"Science","credits":2},{"name":"Canadian history","credits":1},{"name":"Canadian geography","credits":1},{"name":"Arts","credits":1},{"name":"Health and physical education","credits":1},{"name":"French as a second language","credits":1},{"name":"Career studies","credits":0.5},{"name":"Civics and citizenship","credits":0.5},{"name":"Group 1","credits":1},{"name":"Group 2","credits":1},{"name":"Group 3","credits":1}],
+    "other":["Literacy requirement","40 hours of community involvement","2 online learning credits or exemption"],
+    "source":"https://www.ontario.ca/page/earning-your-high-school-diploma"
+  }
+]

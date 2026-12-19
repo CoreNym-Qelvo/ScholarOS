@@ -33,6 +33,7 @@ yarn-error.log*
 # local env files
 .env*.local
 .env
+.env.local
 
 # vercel
 .vercel
@@ -46,3 +47,5 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+/playwright-report
+/test-results
