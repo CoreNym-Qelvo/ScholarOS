@@ -234,9 +234,9 @@ function useAssistantOverview(){
   },[attempt,data.courses,user.id]);
   return {overview,error,retry:()=>setAttempt(n=>n+1)};
 }
-function AiLearning(){
+function AiLearning({summary}:{summary:ReturnType<typeof useAssistantOverview>}){
   const {data:{courses,profile},t}=useHub();
-  const {overview,error,retry}=useAssistantOverview();
+  const {overview,error,retry}=summary;
   if(!courses.length)return null;
   const now=today(profile.timezone);
   const find=(id:string)=>courses.find(course=>course.id===id);
@@ -291,12 +291,52 @@ function AiLearning(){
     </>}
   </section>;
 }
+import { StudyPlanDialog } from "./academics/smart-calendar";
+import { ClassroomSync } from "./classroom";
+import { usePreference } from "./preference";
+
 export function Dashboard(){
+  const {data,t}=useHub();
+  const summary=useAssistantOverview();
+  const [planning,plan]=useState(false);
+  const [hidden,setHidden]=usePreference<string[]>("dashboard",[]);
+  const now=today(data.profile.timezone);
+  const due=data.assignments.filter(a=>!isDone(a)).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
+  const exams=data.calendar.filter(e=>["Exam","Quiz"].includes(e.type)&&dayKey(e.startAt,data.profile.timezone)>=now)
+    .sort((a,b)=>a.startAt.localeCompare(b.startAt));
+  const gaps=data.courses.flatMap(c=>{
+    const g=gradeFor(data,c.id);
+    return c.status==="In Progress" && g!==null && c.targetGrade!==null && g<c.targetGrade ?
+      [{code:c.code,gap:c.targetGrade-g}]:[];
+  }).sort((a,b)=>b.gap-a.gap);
+  const topic=summary.overview?.weak[0]??summary.overview?.due[0];
+  const focus=<section className="panel stack">
+    <div className="between"><h2>{t("Study coach · Today","智能学习管家 · 今日建议")}</h2>
+      <button className="btn primary" onClick={()=>plan(true)}>{t("Plan my time","智能排程")}</button></div>
+    {due[0]&&<Link href={"/assignments/"+due[0].id}>{dayKey(due[0].dueDate,data.profile.timezone)<now?t("Overdue","已逾期"):t("Next deadline","优先完成")} · {due[0].title} · {dayKey(due[0].dueDate,data.profile.timezone)}</Link>}
+    {exams[0]&&<Link href="/calendar">{t("Prepare for","准备考试")} · {exams[0].title} · {dayKey(exams[0].startAt,data.profile.timezone)}</Link>}
+    {topic&&<Link href={"/ai-learning?tab=exam&course="+topic.courseId}>{t("Review","重点复习")} · {topic.title} ↗</Link>}
+    {gaps.length>0&&<Link href="/gradebook">{t("Below target","距离目标")} · {gaps.map(g=>g.code+" −"+g.gap.toFixed(1)).join(" / ")}</Link>}
+    <small className="subtle">{t("Preview around deadlines. Below-target courses get extra preparation time. Due and weak topics get 20 minutes each.","按截止时间预排，低于目标的课程增加预计备考时间，到期和薄弱知识点各安排 20 分钟。")}</small>
+  </section>;
+  const widgets=[
+    ["overview",t("Overview","概览"),<Overview/>],["coach",t("Study coach","学习管家"),focus],
+    ["heat",t("Activity","贡献图"),<Heatmap/>],["tasks",t("Tasks","任务"),<Tasks/>],
+    ["ai",t("Review","复习"),<AiLearning summary={summary}/>],["grades","GradePilot",<GradePilotDashboard/>],
+    ["courses",t("Courses","课程"),<Courses/>],["calendar",t("Calendar","日历"),<MiniCalendar/>],["goal",t("Goal","目标"),<Goal/>]
+  ] as const;
+  const show=(i:number)=>!hidden.includes(widgets[i][0])&&widgets[i][2];
   return <div className="dashboard">
-    <Welcome/><Overview/>
-    <div className="dash-main">
-      <div className="dash-column"><Heatmap/><Tasks/><AiLearning/><GradePilotDashboard/><Courses/></div>
-      <div className="dash-column"><MiniCalendar/><Goal/></div>
+    <ClassroomSync/><Welcome/>
+    <details><summary style={{cursor:"pointer"}}>{t("Customize dashboard","编辑首页组件")}</summary>
+      <div className="row" style={{flexWrap:"wrap"}}>{widgets.map(([key,label])=><label key={key}>
+        <input type="checkbox" checked={!hidden.includes(key)} onChange={()=>setHidden(hidden.includes(key)?hidden.filter(k=>k!==key):[...hidden,key])}/> {label}
+      </label>)}</div></details>
+    {show(0)}{show(1)}
+    <div className="dash-main" style={![7,8].some(show)?{gridTemplateColumns:"1fr"}:undefined}>
+      <div className="dash-column">{show(2)}{show(3)}{show(4)}{show(5)}{show(6)}</div>
+      <div className="dash-column">{show(7)}{show(8)}</div>
     </div>
+    {planning&&<StudyPlanDialog onClose={()=>plan(false)}/>}
   </div>;
 }

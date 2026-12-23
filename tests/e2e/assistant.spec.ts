@@ -141,6 +141,10 @@ test("course files stay private until enabled and support grounded learning, a q
     await button(page, "Submit answers").click();
     await expect(page.locator(".practice-score")).toHaveText("0%");
     await expect(page.locator(".practice-feedback")).toContainText(correct);
+    await tab(page, "Exam prep").click();
+    await expect(page.getByText("Exam outline", {exact:true})).toBeVisible();
+    await expect(page.locator(".practice strong").filter({hasText:"Vector"}).first()).toBeVisible();
+    await expect(button(page, "Generate mock exam")).toBeEnabled();
     // The dashboard summarizes saved learning data without calling the AI provider.
     await page.goto("/dashboard");
     const summary = page.locator(".ai-dash");

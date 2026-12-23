@@ -140,13 +140,13 @@ export const schemas = {
     .refine(e=>Date.parse(e.endAt)>Date.parse(e.startAt),"End time must follow start time"),
   plans:z.object({ ...common, startAt:iso,endAt:iso,description:text,status:z.enum(["Not Started","Completed"]).default("Not Started"),
     type:z.enum(["Study","Review","Weekly Goal"]).default("Study"),completedAt:iso.nullable().default(null),
-    sourceKey:z.string().regex(/^(assignment|calendar):[0-9a-f-]{36}$/).optional() })
+    sourceKey:z.string().regex(/^(assignment|calendar|concept):[0-9a-f-]{36}$/).optional() })
     .refine(e=>Date.parse(e.endAt)>Date.parse(e.startAt),"End time must follow start time"),
   sessions:z.object({ courseId:link,startedAt:iso,endedAt:iso.nullable().default(null),
     durationSeconds:z.number().int().nonnegative().default(0), status:z.enum(["Running","Paused","Completed"]),
     resumedAt:iso.nullable().default(null),manual:z.boolean().default(false),notes:text }),
   resources:z.object({ ...common,category:label,tags,mimeType:title,fileSize:z.number().int().nonnegative(),filePath:title }),
-  notes:z.object({ ...common,chapter:label,tags,favorite:z.boolean().default(false),content:z.string().max(250000).default(""),parentId:link }),
+  notes:z.object({ ...common,classroomHash:z.string().length(64).optional(),chapter:label,tags,favorite:z.boolean().default(false),content:z.string().max(250000).default(""),parentId:link }),
   words:z.object({ word:title,definition:text,example:text,favorite:z.boolean().default(false),level:z.number().int().min(0).max(10).default(0),
     nextReview:iso.nullable().default(null),courseId:link }),
   reviews:z.object({ ...common,wordId:link,success:z.boolean().default(true) }),

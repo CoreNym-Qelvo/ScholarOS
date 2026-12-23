@@ -17,7 +17,7 @@ import { AccessNotice } from "../learning/common";
 import { Busy, Citation, type CourseScope, useAIEnabled, useCourseRequest } from "./shared";
 import "./practice.css";
 
-type Props = CourseScope & { tab: "quiz" | "mistakes" | "review"; concepts: Concept[]; practice: PracticeView };
+type Props = CourseScope & { tab: "exam" | "quiz" | "mistakes" | "review"; concepts: Concept[]; practice: PracticeView };
 type Actions = { run: (input: { action: string } & Record<string, unknown>) => void; busy: boolean };
 type ReviewProps = Pick<Props, "concepts" | "practice" | "onSource"> & {
   start: (id?: string) => void;
@@ -41,7 +41,7 @@ function useQuizLabels() {
   return { kind, difficulty, title, answer, date };
 }
 
-function Generator({ concepts, courseId, run, busy }: Pick<Props, "concepts" | "courseId"> & Actions) {
+function Generator({ concepts, courseId, run, busy, tab }: Pick<Props, "tab" | "concepts" | "courseId"> & Actions) {
   const { t } = useHub();
   const { kind, difficulty } = useQuizLabels();
   const enabled = useAIEnabled();
@@ -62,7 +62,7 @@ function Generator({ concepts, courseId, run, busy }: Pick<Props, "concepts" | "
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     if (!busy && enabled && kinds.length) run({
-      action: "generate", chapter: chapter || undefined, conceptId: conceptId || undefined, kinds,
+      action: "generate", exam:tab==="exam", chapter: chapter || undefined, conceptId: conceptId || undefined, kinds,
       count: Number(form.get("count")), difficulty: form.get("difficulty"), extension: form.has("extension"),
     });
   }}>
@@ -87,7 +87,7 @@ function Generator({ concepts, courseId, run, busy }: Pick<Props, "concepts" | "
         <select name="difficulty" defaultValue="medium">{difficulties.map(d => <option key={d} value={d}>{difficulty[d]}</option>)}</select>
       </Field>
       <Field label={t("Questions", "题目数量")}>
-        <input name="count" type="number" defaultValue={5} min={1} max={10} required />
+        <input name="count" type="number" defaultValue={tab==="exam"?10:5} min={1} max={10} required />
       </Field>
     </fieldset>
     <fieldset className="practice-checks" disabled={busy}>
@@ -104,7 +104,7 @@ function Generator({ concepts, courseId, run, busy }: Pick<Props, "concepts" | "
         {t("Allow extension questions beyond the material", "允许超出教材范围的拓展练习")}
       </label>
       <button className="btn primary" type="submit" disabled={!enabled || busy || !kinds.length}>
-        <Sparkles size={16} />{t("Generate quiz", "生成测试")}
+        <Sparkles size={16} />{tab==="exam"?t("Generate mock exam","生成模拟考试"):t("Generate quiz", "生成测试")}
       </button>
     </div>
   </form>;
@@ -369,7 +369,7 @@ export function Practice({ tab, courseId, concepts, practice, onSource, onUpdate
   };
   const message = busy === "submit" ? t("Grading answers…", "正在评分…") : busy === "discard"
     ? t("Discarding attempt…", "正在放弃测试…") : t("Generating questions…", "正在生成题目…");
-  const paper = active && (tab === "quiz" || taking);
+  const paper = active && (tab==="exam" || tab === "quiz" || taking);
   return <div className="stack practice" aria-busy={!!busy} ref={container}>
     {!enabled && <AccessNotice documents />}
     {active && !paper && <div className="practice-row">
@@ -380,19 +380,40 @@ export function Practice({ tab, courseId, concepts, practice, onSource, onUpdate
     </div>}
     {result ? <Results quiz={result} onSource={onSource} close={() => open("")} /> :
       active && paper ? <>
-        {tab !== "quiz" && <button type="button" className="practice-back" onClick={() => setTaking(false)}>
+        {tab !== "quiz" && tab!=="exam" && <button type="button" className="practice-back" onClick={() => setTaking(false)}>
           <ArrowLeft size={15} />{t("Back", "返回")}
         </button>}
         <Paper key={active.id} quiz={active} draftKey={draftKey} run={run} busy={!!busy} />
       </> : tab === "review" ? <Review {...reviewProps} /> : tab === "mistakes" ? <Mistakes {...reviewProps} /> : <>
+        {tab==="exam"&&<Outline topics={concepts} practice={practice}/>}
         <Tabs active={history ? "history" : "new"} onSelect={value => setHistory(value === "history")} items={[
           ["new", t("Quiz settings", "测试设置"), ClipboardList],
           ["history", t("Quiz history", "测试历史"), History],
         ]} />
         {history ? <Attempts quizzes={practice.history} open={open} /> :
-          <Generator concepts={available} courseId={courseId} run={run} busy={!!busy} />}
+          <Generator tab={tab} concepts={available} courseId={courseId} run={run} busy={!!busy} />}
       </>}
     {busy && <Busy>{message}</Busy>}
     {error && <p role="alert" className="learn-error">{error}</p>}
   </div>;
+}
+
+function Outline({topics,practice}:{topics:Concept[];practice:PracticeView}){
+  const {t,data}=useHub();
+  const day=today(data.profile.timezone);
+  const ranked=practice.reviews.map(r=>({...r,topic:topics.find(c=>c.id===r.conceptId)}))
+    .filter(r=>r.topic&&r.mistakes&&reviewPriority(r,day)>0)
+    .sort((a,b)=>reviewPriority(b,day)-reviewPriority(a,day));
+  const chapters=new Set(topics.map(c=>c.chapter));
+  return <section className="panel stack">
+    <h2>{t("Exam outline","备考大纲")}</h2>
+    <p>{t("Likely weak points based on errors and review intervals","根据错题与复习间隔预估的薄弱点")}</p>
+    {ranked.slice(0,5).map(r=><strong key={r.conceptId}>{r.topic?.title} · {t("Errors","错题")} {r.mistakes}/{r.total}</strong>)}
+    {!ranked.length&&<small>{t("No high-risk topics identified yet.","暂未识别出高风险知识点。")}</small>}
+    {[...chapters].map(chapter=><details key={chapter}>
+      <summary style={{cursor:"pointer"}}>{chapter||t("Other concepts","其他知识点")}</summary>
+      {topics.filter(c=>c.chapter===chapter).map(c=><p key={c.id}><b>{c.title}</b> · {c.detail}</p>)}
+    </details>)}
+    <p className="subtle">{t("Mock exams prioritize weak topics among studied concepts. Results are saved in quiz history.","模拟考试从已学知识点中优先抽取薄弱项，成绩存入测试历史。")}</p>
+  </section>;
 }

@@ -1,3 +1,4 @@
+import { gradeFor } from "./metrics";
 import { z } from "zod";
 import { addDays, dayKey, localInput, toUTC } from "./dates";
 import { availabilitySchema, studyDifficulties, type State } from "./model";
@@ -11,7 +12,7 @@ type Estimate = z.infer<typeof estimatesSchema>[number];
 
 const minute = 60_000;
 const deadlineTypes = new Set(["Exam", "Quiz", "Assignment Deadline", "University Application Deadline"]);
-type Task = {
+export type Task = {
   key: string; title: string; type: string; due: string; courseId: string;
   difficulty: typeof studyDifficulties[number]; minutes?: number;
 };
@@ -56,7 +57,7 @@ function freeIntervals(start: number, end: number, busy: Interval[]) {
   return free;
 }
 
-export function scheduleStudy(state: State, availability: Availability, from: string, estimates: Estimate[]) {
+export function scheduleStudy(state: State, availability: Availability, from: string, estimates: Estimate[], reviews: Task[] = []) {
   const tz = state.profile.timezone;
   const firstDay = dayKey(from, tz);
   const plans = state.plans.filter(plan => plan.type !== "Weekly Goal");
@@ -87,12 +88,18 @@ export function scheduleStudy(state: State, availability: Availability, from: st
   const estimateByKey = new Map(estimates.map(item => [item.key, item.minutes]));
   const blocks: Block[] = [];
   const remaining: { key: string; title: string; due: string; minutes: number }[] = [];
-  for (const task of studyTasks(state, from, availability)) {
+  const gaps = new Set(state.courses.filter(c => c.targetGrade !== null && (gradeFor(state,c.id) ?? 100) < c.targetGrade).map(c=>c.id));
+  const tasks = [...studyTasks(state, from, availability), ...reviews];
+  tasks.sort((a,b)=>Date.parse(a.due)-Date.parse(b.due) || Number(gaps.has(b.courseId))-Number(gaps.has(a.courseId)));
+  for (const task of tasks) {
     const due = Date.parse(task.due);
     const estimated = task.minutes ?? estimateByKey.get(task.key) ?? ({ Low: 30, Medium: 60, High: 120 }[task.difficulty]);
-    const planned = plans.filter(p => p.sourceKey === task.key).reduce((sum, p) => sum +
+    const planned = plans.filter(p => p.sourceKey === task.key &&
+      (p.status === "Completed" || p.endAt > from) &&
+      (!task.key.startsWith("concept:") || dayKey(p.startAt,tz) >= firstDay)).reduce((sum, p) => sum +
       Math.max(0, Math.min(due, Date.parse(p.endAt)) - Date.parse(p.startAt)) / minute, 0);
-    let left = Math.max(0, Math.ceil(estimated - planned));
+    const extra = gaps.has(task.courseId) && !task.minutes ? Math.ceil(estimated / 60) * 15 : 0;
+    let left = Math.max(0, Math.ceil(estimated + extra - planned));
     const maxBlock = { Low: 30, Medium: 45, High: 60 }[task.difficulty];
     for (const day of days) {
       for (const slot of day.free) {

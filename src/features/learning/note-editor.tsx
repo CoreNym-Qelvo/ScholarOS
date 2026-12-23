@@ -21,6 +21,7 @@ export default function NoteEditor({ value, onChange, courseId, onBusy }: {
   const { t, upload, data, toast } = useHub();
   const [raw, setRaw] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [slash,menu]=useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const editor = useEditor({
     extensions: [StarterKit.configure({ link: { openOnClick: false } }), Markdown, LocalImage],
@@ -41,6 +42,10 @@ export default function NoteEditor({ value, onChange, courseId, onBusy }: {
         return true;
       },
     },
+    onSelectionUpdate({editor}) {
+      const { $from }=editor.state.selection;
+      menu($from.parent.textContent==="/" && $from.parentOffset===1);
+    },
     onUpdate({ editor }) { onChange(editor.getMarkdown()); },
   });
   async function insert(file: File) {
@@ -54,7 +59,45 @@ export default function NoteEditor({ value, onChange, courseId, onBusy }: {
     finally { onBusy(false); setUploading(false); }
   }
   if (!editor) return null;
+  const blocks=[
+    [t("Heading","标题"),()=>editor.chain().focus().setHeading({level:2}).run()],
+    [t("Bullet list","无序列表"),()=>editor.chain().focus().toggleBulletList().run()],
+    [t("Numbered list","有序列表"),()=>editor.chain().focus().toggleOrderedList().run()],
+    [t("Quote","引用"),()=>editor.chain().focus().toggleBlockquote().run()],
+    [t("Code","代码块"),()=>editor.chain().focus().toggleCodeBlock().run()],
+    [t("Divider","分割线"),()=>editor.chain().focus().setHorizontalRule().run()],
+    [t("Lecture template","课堂模板"),()=>editor.chain().focus().insertContent(
+      [t("Key concepts","核心概念"),t("Examples","例题"),t("Questions","待解决问题")].flatMap(text=>[
+        {type:"heading",attrs:{level:2},content:[{type:"text",text}]},{type:"paragraph"}
+      ])).run()]
+  ] as const;
+  function move(direction:number){
+    const {doc,selection,tr}=editor!.state;
+    const index=selection.$from.index(0);
+    const target=index+direction;
+    if(selection.$from.depth===0||target<0||target>=doc.childCount||!selection.empty)return;
+    const start=selection.$from.before(1);
+    const current=doc.child(index),neighbor=doc.child(target);
+    const offset=start+direction*neighbor.nodeSize;
+    tr.delete(start,start+current.nodeSize).insert(offset,current);
+    editor!.view.dispatch(tr);
+    editor!.commands.focus(offset+selection.from-start);
+  }
   return <div className="learn-editor">
+    {!raw&&<div className="row" style={{flexWrap:"wrap",padding:8}}>
+      <button type="button" className="btn small" onClick={()=>menu(!slash)}>/ {t("Blocks","内容块")}</button>
+      <button type="button" className="btn small" onClick={()=>move(-1)}>↑ {t("Move up","上移")}</button>
+      <button type="button" className="btn small" onClick={()=>move(1)}>↓ {t("Move down","下移")}</button>
+      <select value="" aria-label={t("Link note","关联笔记")} style={{width:150}} onChange={e=>{
+        const note=data.notes.find(n=>n.id===e.target.value);
+        if(note) editor.chain().focus().insertContent({type:"text",text:note.title,marks:[{type:"link",attrs:{href:"/notes#"+note.id}}]}).run();
+      }}><option value="">{t("Link note","关联笔记")}</option>{data.notes.map(n=><option value={n.id} key={n.id}>{n.title}</option>)}</select>
+      {slash&&blocks.map(([label,action])=><button key={label} className="btn small" type="button" onClick={()=>{
+        const {$from}=editor.state.selection;
+        if($from.parent.textContent==="/"&&$from.parentOffset===1)editor.commands.deleteRange({from:$from.pos-1,to:$from.pos});
+        action();menu(false);
+      }}>{label}</button>)}
+    </div>}
     <div className="learn-tools">
       {!raw && <div className="learn-actions">
         <IconButton icon={Bold} label={t("Bold", "加粗")} onClick={() => editor.chain().focus().toggleBold().run()} />
