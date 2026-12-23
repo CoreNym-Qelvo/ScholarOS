@@ -66,7 +66,7 @@ export default function Classroom(){
     finally{setBusy(false);}
   }
   return <div className="stack">
-    <h1>Google Classroom</h1>
+    <h1>{t("Google Classroom","Google 课堂")}</h1>
     <section className="panel stack">
       <h2>{t("Connect your courses","关联你的课程")}</h2>
       <p>{t("Read-only import. Dated work goes to Assignments. Materials and undated posts go to Notes with Classroom links. Local grades are preserved.","只读导入。有截止时间的任务进入作业，资料和无截止时间的任务以原文链接保存到笔记。保留本地成绩。")}</p>

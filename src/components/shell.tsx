@@ -1,5 +1,9 @@
 "use client";
 
+import { Palette } from "lucide-react";
+import { usePreference } from "@/features/preference";
+import { Appearance, useAppearance } from "./appearance";
+import "./workspace.css";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -13,6 +17,7 @@ import { isDone, elapsed } from "@/lib/metrics";
 import { Empty, LanguageSwitch, Modal, Tip } from "./ui";
 import { Brand } from "./brand";
 
+const QuickTutor=dynamic(()=>import("./quick-tutor"),{ssr:false});
 const AcademicDialogs=dynamic(()=>import("@/features/academics/dialogs").then(m=>m.AcademicDialogs));
 const LearningDialogs=dynamic(()=>import("@/features/learning").then(m=>m.LearningDialogs));
 const icons=[LayoutDashboard,BookOpen,ClipboardCheck,CalendarDays,BookMarked,Target,Timer,CalendarRange,FolderOpen,BrainCircuit,Sparkles,NotebookPen,Languages,Grid2X2,GraduationCap,ChartColumn,GraduationCap,BookOpen,Settings2];
@@ -21,10 +26,16 @@ export function Avatar(){
   const {data:{profile},user}=useHub();
   return <span className="avatar">{profile.avatar?<img alt="" src={profile.avatar}/>:user.guest && profile.name==="Student"?<UserRound size={21}/>:profile.name.slice(0,1).toUpperCase()}</span>;
 }
-function Sidebar({hide}:{hide:()=>void}){
+function Sidebar({hide,look,customize}:{hide:()=>void;look:ReturnType<typeof useAppearance>["look"];customize:()=>void}){
   const path=usePathname();
   const {t,data}=useHub();
   const groups:Record<string,string>={courses:t("Academics","学业"),study:t("Learning","学习"),contributions:t("Progress","进展")};
+  const category=new Map<string,string>();
+  let section="";
+  for(const item of navItems){
+    section=groups[item.key]??section;
+    category.set(item.key,section);
+  }
   const active=data.sessions.find(s=>s.status!=="Completed");
   const [,tick]=useState(0);
   useEffect(()=>{
@@ -32,13 +43,20 @@ function Sidebar({hide}:{hide:()=>void}){
     const id=setInterval(()=>tick(i=>i+1),1000);
     return ()=>clearInterval(id);
   },[active]);
+  const visible=navItems.filter(n=>!look.hidden.includes(n.key));
+  const pinned=look.pins.flatMap(key=>visible.filter(n=>n.key===key));
+  let last="";
   return <aside className="sidebar">
     <div className="wordmark between"><Brand href="/dashboard"/><button className="icon-btn mobile-only" aria-label={t("Close","关闭")} onClick={hide}><X size={18}/></button></div>
     <nav>
-      {navItems.map(({key,en,zh},i)=>{
+      {[...pinned,...visible.filter(n=>!pinned.includes(n))].map(({key,en,zh})=>{
+        const i=navItems.findIndex(n=>n.key===key);
         const Icon=icons[i];
+        const group=look.pins.includes(key)?t("Pinned","已置顶"):category.get(key)??"";
+        const heading=group!==last&&group;
+        last=group;
         return <div key={key} className={`nav-${key}`}>
-          {groups[key] && <h4>{groups[key]}</h4>}
+          {heading && <h4>{heading}</h4>}
           <Link href={`/${key}`} prefetch={false} title={t(en,zh)} aria-current={path.split("/")[1]===key?"page":undefined} onClick={hide}>
             <Icon size={18}/><span>{t(en,zh)}</span>
             {key==="study" && active && <em className="live-time" suppressHydrationWarning>{clock(elapsed(active))}</em>}
@@ -46,6 +64,9 @@ function Sidebar({hide}:{hide:()=>void}){
         </div>;
       })}
     </nav>
+    <button className="personalize" aria-label={t("Customize workspace","个性化工作区")} title={t("Customize workspace","个性化工作区")} onClick={()=>{hide();customize();}}>
+      <Palette size={18}/><span>{t("Customize workspace","个性化工作区")}</span>
+    </button>
   </aside>;
 }
 function SearchDialog({onClose}:{onClose:()=>void}){
@@ -71,7 +92,10 @@ function SearchDialog({onClose}:{onClose:()=>void}){
   </Modal>;
 }
 export function Shell({children}:{children:ReactNode}){
-  const [mini,setMini]=useState(false);
+  const [mini,setMini]=usePreference("sidebar-mini",false);
+  const {look,save}=useAppearance();
+  const [custom,setCustom]=useState(false);
+  const [quick,setQuick]=useState<"closed"|"open"|"hidden">("closed");
   const [drawer,setDrawer]=useState(false);
   const [ready,setReady]=useState(false);
   const [switching,setSwitching]=useState(false);
@@ -120,9 +144,28 @@ export function Shell({children}:{children:ReactNode}){
     if(user.guest && !await ask(t("Signing out ends guest access. Register first to keep your work. Sign out?","退出后将无法再访问访客数据。注册可以保留记录。仍要退出吗？")))return;
     try{await api("auth/logout",{},"POST",user.id);location.replace("/login");}catch(e){if(e instanceof Error) toast(e.message);}
   }
-  return <div aria-busy={!ready} className={`frame ${mini?"mini":""} ${drawer?"drawer":""}`}>
+  return <div aria-busy={!ready} data-background={look.background} className={`frame studio ${mini?"mini":""} ${drawer?"drawer":""}`}>
     {drawer && <button aria-label={t("Close","关闭")} className="scrim" onClick={()=>setDrawer(false)}/>}
-    <Sidebar hide={()=>setDrawer(false)}/>
+    {look.background==="photo"&&look.paper.startsWith("data:image/jpeg;base64,")&&<div className="wallpaper" style={{backgroundImage:'url("'+look.paper+'")'}}/>}
+    <Sidebar look={look} customize={()=>setCustom(true)} hide={()=>setDrawer(false)}/>
+    {custom&&<Appearance look={look} save={save} close={()=>setCustom(false)}/>}
+    <nav className="mobile-dock" aria-label={t("Shortcuts","快捷入口")}>
+      {look.dock.map(key=>{
+        const i=navItems.findIndex(n=>n.key===key);
+        if(i<0)return null;
+        const item=navItems[i],Icon=icons[i];
+        return <Link key={key} aria-current={page.key===key?"page":undefined} href={"/"+key}>
+          <Icon size={20}/><span>{key==="dashboard"?t("Home","首页"):key==="study"?t("Study","学习"):t(item.en,item.zh)}</span>
+        </Link>;
+      })}
+      <button className="dock-ai" aria-label={t("Quick tutor","随身 AI 助手")} aria-expanded={quick==="open"} onClick={()=>setQuick(quick==="open"?"hidden":"open")}>
+        {quick==="open"?<X size={20}/>:<Sparkles size={20}/>}{t("Tutor","助手")}
+      </button>
+    </nav>
+    {quick!=="closed"&&<QuickTutor visible={quick==="open"} close={()=>setQuick("hidden")}/>}
+    <button className="tutor-fab" aria-expanded={quick==="open"} aria-label={t("Quick tutor","随身 AI 助手")} onClick={()=>setQuick(quick==="open"?"hidden":"open")}>
+      {quick==="open"?<X size={20}/>:<Sparkles size={21}/>}
+    </button>
     <div className="workspace-body">
       <header className="topbar">
         <div className="row">
@@ -150,6 +193,7 @@ export function Shell({children}:{children:ReactNode}){
       {menu==="account"?<div className="popover account-menu" onClick={()=>setMenu("")}>
         <div className="profile-summary"><b>{user.guest&&p.name==="Student"?t("Student","同学"):p.name}</b><small>{user.email || t("Local guest","本地访客")}</small></div>
         <Link href="/settings"><CircleUserRound size={17}/>{t("Profile & settings","个人设置")}</Link>
+        <button onClick={()=>setCustom(true)}><Palette size={17}/>{t("Appearance","外观设置")}</button>
         <Link href="/privacy"><Shield size={17}/>{t("Privacy Policy","隐私协议")}</Link>
         <Link href="/terms"><FileText size={17}/>{t("Terms of Use","用户协议")}</Link>
         {user.guest && <><Link href="/register"><ArrowUpRight size={17}/>{t("Create account","注册账户")}</Link><Link href="/login"><UserRound size={17}/>{t("Sign in","登录")}</Link></>}
