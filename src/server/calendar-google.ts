@@ -23,7 +23,7 @@ export function googleOAuthClient() {
   const clientSecret = process.env.GOOGLE_CALENDAR_CLIENT_SECRET?.trim() || process.env.GOOGLE_CLIENT_SECRET?.trim();
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
-function googleConfig() {
+export function googleConfig(path = callbackPath) {
   const client = googleOAuthClient();
   const clientId = client?.clientId;
   const clientSecret = client?.clientSecret;
@@ -31,7 +31,7 @@ function googleConfig() {
   if (!clientId || !clientSecret || !app || (!process.env.AI_CONFIG_ENCRYPTION_KEY?.trim() && !localMode)) return null;
   const loopback = app.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(app.hostname);
   if (app.protocol !== "https:" && !loopback) return null;
-  return { clientId, clientSecret, redirect: new URL(callbackPath, app).href };
+  return { clientId, clientSecret, redirect: new URL(path, app).href };
 }
 function requiredConfig() {
   const config = googleConfig();
@@ -128,7 +128,10 @@ export async function googleStatus(user: User) {
 
 export async function startGoogle(user: User) {
   if (user.guest) throw new HttpError(403, "Sign in to connect Google Calendar.");
-  const config = requiredConfig();
+  return beginGoogleConsent(user, requiredConfig(), scope, oauthCookie, callbackPath);
+}
+
+export async function beginGoogleConsent(user:User,config:ReturnType<typeof requiredConfig>,scope:string,oauthCookie:string,callbackPath:string){
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
   const envelope = encryptSecret(JSON.stringify({ state, verifier, expires: Date.now() + 600_000 }), oauthContext(user));
@@ -144,7 +147,7 @@ export async function startGoogle(user: User) {
   return { url: url.href };
 }
 
-async function tokenRequest(config: ReturnType<typeof requiredConfig>, parameters: Record<string, string>, signal?: AbortSignal) {
+export async function tokenRequest(config: ReturnType<typeof requiredConfig>, parameters: Record<string, string>, signal?: AbortSignal) {
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", redirect: "error", cache: "no-store", signal: signal ?? AbortSignal.timeout(10_000),
     body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret, ...parameters }),
@@ -159,8 +162,7 @@ async function tokenRequest(config: ReturnType<typeof requiredConfig>, parameter
     .parse(await response.json());
 }
 
-export async function finishGoogle(user: User, url: URL) {
-  const config = requiredConfig();
+export async function googleConsentCode(user: User, url: URL,config:ReturnType<typeof requiredConfig>,oauthCookie:string,callbackPath:string) {
   const jar = await cookies();
   const envelope = jar.get(oauthCookie)?.value;
   jar.set(oauthCookie, "", { path: callbackPath, maxAge: 0, httpOnly: true, secure: config.redirect.startsWith("https:") });
@@ -171,6 +173,12 @@ export async function finishGoogle(user: User, url: URL) {
   if (!code || expires < Date.now() || url.searchParams.get("state") !== state) {
     throw new HttpError(403, "Google Calendar authorization expired or was cancelled.");
   }
+  return {code,verifier};
+}
+
+export async function finishGoogle(user: User, url: URL) {
+  const config=requiredConfig();
+  const {code,verifier}=await googleConsentCode(user,url,config,oauthCookie,callbackPath);
   await leased(user, async (connection, lease) => {
     const token = await tokenRequest(config, { code, code_verifier: verifier, grant_type: "authorization_code", redirect_uri: config.redirect });
     if (!token.refresh_token || !token.scope?.split(" ").includes(scope)) {

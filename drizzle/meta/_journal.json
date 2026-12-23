@@ -57,6 +57,20 @@
       "when": 1735689607000,
       "tag": "0007_google_login",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1735689608000,
+      "tag": "0008_web_push",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1735689609000,
+      "tag": "0009_mobile_sync",
+      "breakpoints": true
     }
   ]
 }

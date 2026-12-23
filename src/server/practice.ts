@@ -17,7 +17,7 @@ const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("generate"), count: z.int().min(1).max(10).default(5),
     difficulty: z.enum(difficulties).default("medium"), chapter: text(500).optional(), conceptId: text(200).optional(),
     kinds: z.array(z.enum(questionKinds)).min(1).max(4).default([...questionKinds]),
-    extension: z.boolean().default(false),
+    extension: z.boolean().default(false), exam:z.boolean().optional(),
   }),
   z.strictObject({ action: z.literal("review"), conceptId: text(200).optional() }),
   z.strictObject({ action: z.literal("discard"), quizId: z.uuid() }),
@@ -67,7 +67,12 @@ async function createQuiz(
   const extension = !review && request.extension;
   const difficulty = review ? "medium" : request.difficulty;
   const kinds = review ? questionKinds : request.kinds;
-  const start = review ? 0 : Math.floor(Math.random() * pool.length);
+  const exam = !review && request.exam;
+  if(exam){
+    const risk=(c:Concept)=>{const r=schedules.get(c.id);return r?reviewPriority(r,day):0;};
+    pool.sort((a,b)=>risk(b)-risk(a));
+  }
+  const start = review || exam ? 0 : Math.floor(Math.random() * pool.length);
   const selected = Array.from({ length: count }, (_, i) => pool[(i + start) % pool.length]);
   const slots = selected.map((concept, i) => {
     const prior = schedules.get(concept.id);
@@ -88,6 +93,7 @@ async function createQuiz(
       : "Use only each slot's own excerpt. Never assume outside knowledge. If unsupported, return {\"questions\":[]}.",
     "Make exactly one distinct question per slot. Evidence must be an exact, relevant, verbatim substring of its excerpt, 6 to 1000 characters. Explain the reasoning in the explanation only. Never reveal the key or mark answers in prompts or options.",
     "choice: four distinct unlabelled options and the exact correct option as answer. boolean: a statement with options [] and answer 'True' or 'False'. blank: one ___ in prompt, options [], answer a short exact phrase in evidence. short: options [], model answer and reasoning with grading criteria.",
+    exam ? "Write a mock examination. Test application and transfer with independent exam-style problems. Do not reveal answers in the prompts." : "",
     review ? "Create new questions aimed at the previous misconception without repeating the old question. Adapt challenge to accuracy and streak." : "",
   ].join("\n");
   const raw = await generate(instructions, { slots });

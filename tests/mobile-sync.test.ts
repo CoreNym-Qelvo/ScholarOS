@@ -1,0 +1,42 @@
+import {createHash,randomUUID,randomBytes} from "node:crypto";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import assert from "node:assert/strict";
+import test from "node:test";
+
+test("account-bound handoff issues a separate session only once and credentials stay out of state",async t=>{
+  for(const key of ["NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_ANON_KEY","SUPABASE_SERVICE_ROLE_KEY","DATABASE_URL","OSSD_LOCAL_POSTGRES","VERCEL"])delete process.env[key];
+  const dir=mkdtempSync(join(tmpdir(),"scholar-mobile-"));
+  process.env.OSSD_DATA_DIR=dir;
+  process.env.MOBILE_REDIRECT_URI="https://app.example.test/signin";
+  const {sqlite}=await import("../src/server/db");
+  const {getState}=await import("../src/server/store");
+  const {ensureUserAccess}=await import("../src/server/user-access");
+  const {exchange,handoff}=await import("../src/server/mobile-auth");
+  const {getPrivate,putPrivate}=await import("../src/server/mobile-private");
+  const {sessionUser}=await import("../src/server/local-auth");
+  const db=sqlite();
+  t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true});});
+  const user={id:randomUUID(),email:"student@example.test",guest:false,name:"Student"};
+  db.prepare("insert into accounts(id,email,name,created_at) values(?,?,?,?)").run(user.id,user.email,user.name,Date.now());
+  await ensureUserAccess(user);
+  const verifier=randomBytes(32).toString("base64url");
+  const state=randomBytes(32).toString("base64url");
+  const challenge=createHash("sha256").update(verifier).digest("base64url");
+  const target=new URL(await handoff(user.id,{state,challenge}));
+  assert.equal(target.searchParams.get("state"),state);
+  const code=target.searchParams.get("code");
+  const redeem=()=>exchange(new Request("https://example.test",{method:"POST",body:JSON.stringify({userId:user.id,code,verifier})}),
+    commit=>commit({hash:"test-session",expires:Date.now()+60000}));
+  const results=await Promise.allSettled([redeem(),redeem()]);
+  assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal((await sessionUser("test-session"))?.id,user.id);
+  await putPrivate(user.id,"classroom","encrypted-placeholder");
+  assert.ok(!JSON.stringify(await getState(user)).includes("encrypted-placeholder"));
+  await putPrivate(user.id,"classroom","");
+  await putPrivate(user.id,"classroom","old-cookie",undefined,true);
+  assert.equal(await getPrivate(user.id,"classroom"),"");
+  await putPrivate(user.id,"expired","data",Date.now()-1);
+  assert.equal(await getPrivate(user.id,"expired"),undefined);
+});

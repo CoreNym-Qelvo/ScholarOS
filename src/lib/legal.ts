@@ -1,7 +1,7 @@
 import { appName } from "./brand";
 import type { Locale } from "./language";
 
-export const legalUpdated = { en: "December 20, 2026", zh: "2026年12月20日" };
+export const legalUpdated = { en: "December 24, 2026", zh: "2026年12月24日" };
 
 export const legalTitles = {
   privacy: { en: "Privacy Policy", zh: "隐私协议" },
@@ -57,6 +57,7 @@ const privacyEn: LegalSection[] = [
     paragraphs: [
       "AI features are off until you enable them. Settings → AI lets you allow questions to be sent to the AI provider, share selected study materials and notes, allow GradePilot grade analysis, and allow the Graduation Advisor to use grades, graduation progress, and semester plans.",
       "When a feature is enabled, the relevant content is sent to the AI provider configured by an administrator. That provider processes the content under its own terms. Usage logs record the user, provider, model, task, timing, and status. They do not store API keys, raw prompts, conversation bodies, or full material text.",
+      "Student tools send selected text, including drafts and report card rows, when you request analysis. OCR can send scans and images during upload. Lecture recordings stay in the browser tab unless you download them. Browser speech recognition may send audio to its provider. Get permission from participants before recording.",
       "You can turn AI consent off at any time. Features that need a disabled consent will stop sending that data.",
     ],
   },
@@ -87,7 +88,9 @@ const privacyEn: LegalSection[] = [
     items: [
       "With infrastructure providers that host the application, database, files, or email.",
       "With an AI provider, only for features you enable.",
-      "With Google, only if you connect Google Calendar.",
+      "With Google for Calendar or Classroom if you connect them. Classroom credentials and mobile push tokens are encrypted on the server. Applications, backgrounds, preferences and study drafts sync across devices.",
+      "Anyone with a family link can read the categories you select until you revoke it, issue a replacement or seven days pass. Revocation stops new requests and cannot erase copies already seen or saved.",
+      "If you enable push, the server stores an encrypted browser subscription and sends generic class and assignment reminders via the browser push service.",
       "With administrators of this deployment, who can see account status, academic profile summaries, activity counts, AI usage statistics, and audit logs. Admin views are designed not to include private files, conversation bodies, or notes.",
       "If required by law, or to protect the service and its users.",
     ],
@@ -171,6 +174,7 @@ const privacyZh: LegalSection[] = [
     paragraphs: [
       "AI 功能默认关闭。你可以在“设置 → AI”中允许向 AI 服务商发送问题、共享选定的资料和笔记、允许 GradePilot 成绩分析，以及允许毕业顾问使用成绩、毕业进度和学期规划。",
       "功能开启后，相关内容会发送给管理员配置的 AI 服务商，并由该服务商按其自身条款处理。用量日志会记录用户、服务商、模型、任务、时间和状态，不会保存 API 密钥、原始提示词、对话正文或完整资料文本。",
+      "学生工具箱在你请求分析时发送选定的文字，包括草稿和成绩单内容。上传时，文字识别可能发送扫描页和图片。录音文件保留在浏览器标签页中，可自行下载。浏览器语音识别可能向其服务商发送音频，录音前请取得参与者同意。",
       "你可以随时关闭 AI 授权。需要该授权的功能将停止发送相应数据。",
     ],
   },
@@ -199,7 +203,9 @@ const privacyZh: LegalSection[] = [
     items: [
       "与托管应用、数据库、文件或邮件的基础设施服务商共享。",
       "仅针对你开启的功能，与 AI 服务商共享。",
-      "仅在你连接 Google 日历后，与 Google 共享。",
+      "连接 Google 日历或 Google 课堂后，相关信息与 Google 共享。课堂授权和移动推送令牌在服务端加密保存。申请、背景、偏好和学习草稿随账号同步。",
+      "持有家长链接的人可读取你选择的类别，直至撤销、重新授权或七天到期。撤销阻止新的读取，无法收回已查看或保存的副本。",
+      "开启推送后，服务器加密保存浏览器订阅信息，并通过浏览器推送服务发送不含课程和作业名称的提醒。",
       "与本部署的管理员共享。管理员可查看账户状态、学业资料摘要、活动计数、AI 用量统计和审计日志。管理后台的设计不包含私有文件、对话正文或笔记。",
       "在法律要求，或为保护服务及其用户时共享。",
     ],

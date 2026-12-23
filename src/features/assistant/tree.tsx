@@ -1,3 +1,4 @@
+import {useSearchParams} from "next/navigation";
 import { useState } from "react";
 import { BookOpen, CheckCircle2, Circle, CircleDashed, MessageSquare, Search, TriangleAlert } from "lucide-react";
 import { Empty } from "@/components/ui";
@@ -24,7 +25,8 @@ export function Tree({ courseId, concepts, onUpdate, onSource, onAsk, onRead }: 
   const { t, toast } = useHub();
   const request = useCourseRequest(courseId);
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState("");
+  const params=useSearchParams();
+  const [selected, setSelected] = useState(params.get("concept")??"");
   const [busy, setBusy] = useState(false);
   const kinds = {
     concept: t("Key concept", "核心知识点"), definition: t("Definition", "定义"), formula: t("Formula", "公式"),

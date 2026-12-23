@@ -74,7 +74,7 @@ export async function readPdf(
       try {
         page = await pdf.getPage(number);
         const content = await page.getTextContent({ disableNormalization: true });
-        text = content.items.map(item => "str" in item ? item.str + (item.hasEOL ? "\n" : "") : "").join("");
+        text = content.items.map(item => "str" in item ? item.str.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, " ") + (item.hasEOL ? "\n" : "") : "").join("");
         if (await hasScan(page, text)) {
           if (!ocr) warnings.push(`${source}: OCR unavailable. Scanned text could not be extracted.`);
           else if (scans >= maxScanPages) warnings.push(`${source}: OCR limit reached. Split scans into files of ${maxScanPages} pages or fewer.`);

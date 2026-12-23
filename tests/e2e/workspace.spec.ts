@@ -901,6 +901,12 @@ test("a private upload needs consent and produces a traceable answer with a loca
     await button(page, "Save as new note").click();
     await expect(page.getByRole("dialog")).toBeHidden();
     expect((await state(page)).notes[0].content).toContain(`/api/uploads/${resourceId}`);
+    await button(page,"Quick tutor").click();
+    const quick=page.getByRole("dialog",{name:"Quick tutor"});
+    await quick.getByLabel("Question").fill("Explain vectors in one sentence.");
+    await quick.getByRole("button",{name:"Send"}).click();
+    await expect(quick.locator('article[data-role="assistant"]')).toContainText("A vector has direction");
+    expect(calls.at(-1)).not.toContain("Vectors have both magnitude and direction.");
   } finally {
     service.close();
     service.closeAllConnections();

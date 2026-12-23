@@ -96,6 +96,10 @@ test("course files stay private until enabled and support grounded learning, a q
     await button(page, "Retry").click();
     await expect(page.getByText("Analyzed", { exact: true })).toBeVisible();
     expect(calls[0]).toContain(quote);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("dialog").getByRole("searchbox").fill("magnitude");
+    await page.locator(".search-list button").filter({hasText:"Vector"}).first().click();
+    await expect(page).toHaveURL(/concept=/);
     await tab(page, "Knowledge tree").click();
     await expect(page.locator(".assistant-concept h2")).toHaveText("Vector");
     await page.getByRole("searchbox", { name: "Search concepts" }).fill("missing");
@@ -141,6 +145,10 @@ test("course files stay private until enabled and support grounded learning, a q
     await button(page, "Submit answers").click();
     await expect(page.locator(".practice-score")).toHaveText("0%");
     await expect(page.locator(".practice-feedback")).toContainText(correct);
+    await tab(page, "Exam prep").click();
+    await expect(page.getByText("Exam outline", {exact:true})).toBeVisible();
+    await expect(page.locator(".practice strong").filter({hasText:"Vector"}).first()).toBeVisible();
+    await expect(button(page, "Generate mock exam")).toBeEnabled();
     // The dashboard summarizes saved learning data without calling the AI provider.
     await page.goto("/dashboard");
     const summary = page.locator(".ai-dash");

@@ -31,8 +31,9 @@ export function updateProfile(state: State, input: Record<string, unknown>) {
       (state.profile.academicSetupPending && input.academicSetupPending === false)) {
     throw invalid("Use the semester planner to update your plan.");
   }
-  const profile = profileSchema.parse({ ...state.profile, ...input });
+  const profile = profileSchema.parse({ ...state.profile, ...input, synced:state.profile.synced, revisions:state.profile.revisions });
   // Only registration starts setup. The planner can finish it with a draft or a full plan.
+  profile.familyShare = state.profile.familyShare;
   profile.academicSetupPending = state.profile.academicSetupPending;
   if (!profile.academicSetupPending) profile.semesterSetupStarted = false;
   if (profile.avatar) {

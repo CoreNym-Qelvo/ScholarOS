@@ -107,6 +107,8 @@ const FINGERPRINTS: Record<string, string> = {
     and to_regclass('public.calendar_reminder_receipts') is not null
     and to_regprocedure('public.ossd_calendar_reminder_candidates(timestamptz,text[])') is not null) as applied`,
   "0006_google_calendar_sync": `select to_regprocedure('public.ossd_google_calendar_due()') is not null as applied`,
+  "0009_mobile_sync": `select to_regclass('public.mobile_private') is not null as applied`,
+  "0008_web_push": `select to_regclass('public.student_push') is not null as applied`,
   "0007_google_login": `select to_regclass('public.google_identities') is not null as applied`,
 };
 

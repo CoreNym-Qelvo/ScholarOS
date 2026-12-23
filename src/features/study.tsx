@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { Pause, Play, Plus, Square, Timer, Trash2 } from "lucide-react";
+import { Maximize2, Minimize2, Pause, Play, Plus, Square, Timer, Trash2 } from "lucide-react";
 import { Empty, Field, Modal, PageHeader, Tip } from "@/components/ui";
 import { clock, dayKey, duration, formatDate, localInput, today, toUTC } from "@/lib/dates";
 import { elapsed } from "@/lib/metrics";
@@ -94,6 +94,15 @@ function Tracker({active}:{active?:Session}){
 }
 export default function Study(){
   const {data,t,remove}=useHub();
+  const [focus,setFocus]=useState(false);
+  useEffect(()=>{
+    if(!focus)return;
+    function escape(e:KeyboardEvent){
+      if(e.key==="Escape"&&!document.querySelector(".modal"))setFocus(false);
+    }
+    document.addEventListener("keydown",escape);
+    return ()=>document.removeEventListener("keydown",escape);
+  },[focus]);
   const [manual,setManual]=useState(false);
   const active=data.sessions.find(s=>s.status!=="Completed");
   const {profile:p}=data;
@@ -102,9 +111,12 @@ export default function Study(){
   useEffect(()=>{
     if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView({block:"center"});
   },[]);
-  return <div className="stack">
+  return <div className={focus?"study-room immersive stack":"study-room stack"}>
     <PageHeader title={t("Study Tracker","学习计时")} subtitle={`${t("Today","今天")} · ${duration(total,p.locale)} / ${duration(p.dailyGoal*60,p.locale)}`}>
-      <button className="btn" onClick={()=>setManual(true)}><Plus size={16}/>{t("Manual entry","手动补录")}</button>
+      <button className="btn" aria-pressed={focus} onClick={()=>setFocus(!focus)}>
+        {focus?<Minimize2 size={16}/>:<Maximize2 size={16}/>}{focus?t("Exit focus","退出专注"):t("Focus mode","专注模式")}
+      </button>
+      {!focus&&<button className="btn" onClick={()=>setManual(true)}><Plus size={16}/>{t("Manual entry","手动补录")}</button>}
     </PageHeader>
     <Tracker key={active?.id||"inactive"} active={active}/>
     <section className="panel"><h2>{t("Session history","学习历史")}</h2>

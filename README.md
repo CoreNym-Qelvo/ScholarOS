@@ -211,6 +211,8 @@ Optional overrides (normally unnecessary): `OSSD_PG_ENGINE=docker|native|pg0|leg
 6. `drizzle/0005_smart_calendar.sql` — Google Calendar connections, reminder receipts and the Study Planning AI task
 7. `drizzle/0006_google_calendar_sync.sql` — Google Calendar event links, sync checkpoints and background scheduling
 8. `drizzle/0007_google_login.sql` — Google sign-in identities for local accounts
+9. `drizzle/0008_web_push.sql` — encrypted browser push subscriptions for the reminder worker
+10. `drizzle/0009_mobile_sync.sql` — private mobile credentials, Classroom and sync cursors. See [mobile API and migration guide](docs/mobile-app-handoff.md).
 
 Apply any pending migrations in order. A Supabase CLI local stack (`NEXT_PUBLIC_SUPABASE_URL` on localhost) is also detected as an external Supabase configuration and left untouched. The application uses Supabase Auth, SSR cookie handling and Storage; it does not use Supabase Realtime. Because plain PostgreSQL + pgvector is not a complete Supabase replacement, OSSD Hub never claims a Supabase stack is ready just because PostgreSQL is reachable; for full Supabase features use Supabase CLI + `supabase start`.
 
@@ -239,3 +241,39 @@ Sync runs while the Calendar page is open. For background sync with the browser 
 
 - `npm test` runs unit tests: extraction/OCR pipeline, quiz validation and spaced-repetition logic, existing academic features, GradePilot calculations/AI validation/SQLite persistence and sync, admin/provider behavior (AES-GCM key storage and masking, SSRF/header/endpoint validation, admin bootstrap and last-admin protection, independent providers, routing validation, provider tests and rate limits, usage/privacy, settings, audit logs, versioned embeddings), and development-environment safety tests (env-file preservation, platform/asset selection, configuration classification, URL safety and migration manifest). The PostgreSQL/RLS tests (`tests/postgres.test.ts`, `tests/gradepilot-postgres.test.ts`, `tests/admin-postgres.test.ts`) run only when `DATABASE_URL` is the isolated `ossd_hub_test` database and `OSSD_LOCAL_POSTGRES=1`.
 - `npm run test:e2e` builds the app, starts it on `127.0.0.1:3218` with an isolated `.cache/ossd-e2e` workspace, and runs Playwright. The assistant and GradePilot specs use a local fake OpenAI-compatible provider, so they verify real UI, database, sync, calculations and saved AI reports without calling a real model. `tests/e2e/admin.spec.ts` additionally exercises the admin UI end to end: first-admin bootstrap, admin-only access, user search/detail, disable/restore, role promotion/demotion, masked provider keys, connection/chat/vision/embedding/image tests, independent image keys, model routing, an AI Tutor call through a routed provider, usage, settings and audit logs; it uses a temporary local fake provider and removes its database overrides afterwards.
+
+## Study coach and exam preparation
+
+On Dashboard, expand **Customize dashboard** to show or hide widgets. **Plan my time** previews study blocks against available hours. The coach uses Gradebook targets locally, adds 15 minutes per predicted hour for below-target courses, respects manually entered estimates and includes the dashboard's highest-priority due and weak concepts. Optional AI estimates use the existing study-planning permission. Apply a preview to add blocks. Repeating the preview takes existing blocks into account.
+
+Open **AI Learning → Exam prep** to review chapter outlines and generate a mock exam of up to ten questions from studied concepts. Exam questions prioritize past mistakes and overdue reviews. Scores and mistakes go into the existing quiz history. In Notes, type / on an empty line to insert blocks or a lecture template. Move a block with the cursor inside it or link another note.
+
+## University applications
+
+The shortlist includes [Waterloo Engineering](https://uwaterloo.ca/engineering/future-students/applying/admission-requirements) and [Toronto Metropolitan Computer Science](https://ouinfo.ca/program/sab/). These are editable examples for Ontario applicants. Review school policies on repeated courses, minimum marks, language equivalents and supplementary applications before relying on an estimate. Enter required codes separated by spaces and alternatives with a slash. Application details, dashboard preferences and Classroom course mappings sync to the signed-in account. Open the original browser and confirm import before clearing any old data.
+
+## Google Classroom
+
+Enable the Classroom API for the existing Google OAuth client and register the additional redirect URI `<APP_URL>/api/classroom`. The same environment variables as Google Calendar apply. Classroom asks separately for read access to [courses](https://developers.google.com/workspace/classroom/reference/rest/v1/courses/list), [the student's coursework](https://developers.google.com/workspace/classroom/reference/rest/v1/courses.courseWork/list) and [materials](https://developers.google.com/workspace/classroom/reference/rest/v1/courses.courseWorkMaterials/list). The encrypted refresh token is stored in the server-only mobile_private table. Existing valid account-bound cookies migrate on sign-in.
+
+Connect under **Google Classroom**, map up to 20 courses and choose Sync now or opt into a 15-minute interval while Dashboard is open and visible. Dated work updates assignment titles and deadlines while keeping grades and progress. Undated work and materials import as notes with source links. Attachments stay on Google. Edited note content is preserved. Removing posts on Google or disconnecting Classroom leaves previously imported records in place.
+
+## Student tools
+
+Open **Student tools** or use Cmd/Ctrl + K. The search dialog includes tools, course names and codes, assignments, file names and tags, note contents and tags, and analyzed concept titles and descriptions. Select a concept to open its course and definition.
+
+- **Assignment coach** accepts instructions, rubrics and an optional draft. Review the suggested checklist and feedback before saving a note.
+- **Report card** accepts text or files up to 4 MB. Remove identifying information first. Check each course code, final grade and earned credit before importing completed courses. Existing codes are skipped. Rows without earned credit values require review.
+- **Lecture recorder** requires permission from participants. Audio recording uses MediaRecorder. Live transcription uses browser speech recognition where supported and may involve a separate provider. Download the audio before leaving. Review the text or paste a transcript and request a summary with bilingual caption pairs. Translation runs after submission.
+- **Flashcards** generates a deck from study material. Tap to flip, then choose Again or Remembered. Successful reviews advance from one day to three days and triple up to 120 days. The profile stores up to 500 cards.
+- All four AI tools require both AI and document sharing. Digital text extraction uses the existing document parser. Scans and photos need a vision-capable provider. Each AI action uses the configured provider and validates the result before returning it.
+- **University applications** compares eligible Ontario applicant marks with [Waterloo Engineering's 2022 program-group data](https://uwaterloo.ca/engineering/sites/default/files/uploads/documents/2023_uwaterloo_engineering_admissions_brochure.pdf#page=33). The figures describe historical cohorts. The scholarship page checks grade bands for [Waterloo entrance awards](https://uwaterloo.ca/future-students/financing/scholarships) and accepts custom opportunities and deadlines. Verify current eligibility and dates with the school.
+- **Portfolio** records volunteering, awards, competitions and clubs. Print a résumé or save it as PDF from the browser. **Achievements** uses completed study activity, daily goals and streaks.
+- **Family access** creates a seven-day read-only link for the selected categories. Anyone who obtains the link can view the shared information. A replacement invalidates the previous link. Revocation blocks future reads. An open viewer checks once a minute. No link is emailed automatically.
+- **School timetable** rotates between Day 1 and Day 2 on weekdays excluding entered holidays. Use the school time zone and choose an actual Day 1 as the anchor. Foreground reminders use the profile reminder setting.
+
+### Installation and Web Push
+
+Serve the application over HTTPS or localhost and visit while online. The service worker caches the public offline timer and icon only. Offline timer sessions do not sync to the account. Use the browser install menu or Add to Home Screen. Push support depends on the device and browser.
+
+Apply migration 0008 on PostgreSQL. Local development applies grants through the standard setup. SQLite creates the table automatically. Generate VAPID keys once with `npx web-push generate-vapid-keys` and set the three VAPID variables in .env.example on the server. Use the existing encryption key configuration and a CALENDAR_JOB_SECRET of at least 32 characters. Never put private keys into browser variables. Schedule a server-side HTTPS POST to `/api/push` once a minute with a JSON body of `{"action":"job"}`, Content-Type application/json, and the existing calendar job bearer authorization. One browser subscription per account is supported. The job handles the current minute only. Notifications contain generic class start/end and one-hour assignment reminders.

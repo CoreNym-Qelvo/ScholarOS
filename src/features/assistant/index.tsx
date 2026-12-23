@@ -24,6 +24,7 @@ const tabs = [
   ["tree", ListTree, "Knowledge tree", "知识树"],
   ["tutor", MessageSquare, "AI Tutor", "AI 导师"],
   ["beginner", Languages, "Beginner mode", "初学者模式"],
+  ["exam", BookOpenCheck, "Exam prep", "考试备考"],
   ["quiz", ClipboardList, "Quiz center", "测试中心"],
   ["mistakes", BookOpenCheck, "Mistake book", "错题本"],
   ["review", CalendarCheck, "Smart review", "智能复习"],
@@ -37,6 +38,7 @@ function navigate(courseId: string, tab: Tab) {
 
 function Workspace({ courseId, tab }: { courseId: string; tab: Tab }) {
   const { data, t } = useHub();
+  const conceptId = useSearchParams().get("concept");
   const request = useCourseRequest(courseId);
   const [view, setView] = useState<AssistantView>();
   const [error, setError] = useState("");
@@ -107,13 +109,13 @@ function Workspace({ courseId, tab }: { courseId: string; tab: Tab }) {
         <Materials courseId={courseId} files={files} materials={view.materials} onUpdate={load} onPreview={setPreview} />
       </div>
       {tab === "tree" && (view.concepts.length ?
-        <Tree {...scope} concepts={view.concepts} onRead={read} onAsk={id => { setTopic(id); navigate(courseId, "tutor"); }} /> :
+        <Tree key={conceptId} {...scope} concepts={view.concepts} onRead={read} onAsk={id => { setTopic(id); navigate(courseId, "tutor"); }} /> :
         noContent)}
       {tab === "tutor" && (extracted.length || view.turns.length ?
         <Tutor {...scope} concepts={view.concepts} turns={view.turns} topic={topic} setTopic={setTopic} /> : noContent)}
       {tab === "beginner" && (extracted.length ?
         <Beginner {...scope} files={extracted} turns={view.turns} target={target} onChange={setTarget} /> : noContent)}
-      {(tab === "quiz" || tab === "mistakes" || tab === "review") &&
+      {(tab === "exam" || tab === "quiz" || tab === "mistakes" || tab === "review") &&
         <Practice key={tab} {...scope} tab={tab} concepts={view.concepts} practice={view.practice} />}
       {preview && previewFile && <Preview key={`${preview.resourceId}:${preview.index}`} target={preview}
         file={previewFile} material={view.materials.find(item => item.resourceId === previewFile.id)}

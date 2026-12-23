@@ -190,7 +190,7 @@ test("zero-config flow provisions pg0, preserves data, starts a stopped database
     assert.equal(marker[0]?.name, "keep me");
     assert.deepEqual(tracked.map(row => row.tag), [
       "0000_ossd", "0001_course_templates", "0002_ai_learning", "0003_gradepilot", "0004_admin_ai", "0005_smart_calendar",
-      "0006_google_calendar_sync", "0007_google_login",
+      "0006_google_calendar_sync", "0007_google_login", "0008_web_push", "0009_mobile_sync",
     ]);
   } finally {
     await afterMigration.end();

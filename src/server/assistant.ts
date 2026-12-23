@@ -16,7 +16,7 @@ import { checkSharing, studyAI, translator } from "./study-ai";
 
 // A small, course-separated summary of saved learning activity. Nothing from the AI
 // provider is consulted, so the dashboard remains accurate while AI is disabled.
-async function learningOverview(user: User): Promise<AssistantOverview> {
+export async function learningOverview(user: User): Promise<AssistantOverview> {
   const state = await getState(user);
   const rows = await allLearningRows(user);
   const day = today(state.profile.timezone);

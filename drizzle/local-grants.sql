@@ -5,6 +5,9 @@ begin;
 
 -- The login has no direct access to academic records. SET LOCAL ROLE enables the owner policies.
 grant ossd_app to ossd_server with inherit false;
+grant select, insert, update, delete on student_push to ossd_server;
+drop policy if exists push_worker on student_push;
+create policy push_worker on student_push to ossd_server using (true) with check (true);
 grant usage on schema auth to ossd_server;
 grant select, insert, update, delete on auth.users, auth.tokens, auth.attempts to ossd_server;
 grant select, insert, update, delete on google_identities to ossd_server;
@@ -47,5 +50,9 @@ begin
       for each row execute function auth.queue_mailbox();
   end if;
 end $$;
+
+grant select, insert, update, delete on mobile_private to ossd_server;
+drop policy if exists mobile_worker on mobile_private;
+create policy mobile_worker on mobile_private to ossd_server using (true) with check (true);
 
 commit;
