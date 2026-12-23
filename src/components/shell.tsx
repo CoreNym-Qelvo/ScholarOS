@@ -1,5 +1,7 @@
 "use client";
 
+import {ClassBell} from "@/features/student/bell";
+import {tools} from "@/lib/student-tools";
 import { Palette } from "lucide-react";
 import { usePreference } from "@/features/preference";
 import { Appearance, useAppearance } from "./appearance";
@@ -20,7 +22,7 @@ import { Brand } from "./brand";
 const QuickTutor=dynamic(()=>import("./quick-tutor"),{ssr:false});
 const AcademicDialogs=dynamic(()=>import("@/features/academics/dialogs").then(m=>m.AcademicDialogs));
 const LearningDialogs=dynamic(()=>import("@/features/learning").then(m=>m.LearningDialogs));
-const icons=[LayoutDashboard,BookOpen,ClipboardCheck,CalendarDays,BookMarked,Target,Timer,CalendarRange,FolderOpen,BrainCircuit,Sparkles,NotebookPen,Languages,Grid2X2,GraduationCap,ChartColumn,GraduationCap,BookOpen,Settings2];
+const icons=[LayoutDashboard,BookOpen,ClipboardCheck,CalendarDays,BookMarked,Target,Timer,CalendarRange,FolderOpen,BrainCircuit,Sparkles,NotebookPen,Languages,Grid2X2,GraduationCap,ChartColumn,GraduationCap,BookOpen,Grid2X2,Settings2];
 
 export function Avatar(){
   const {data:{profile},user}=useHub();
@@ -70,23 +72,34 @@ function Sidebar({hide,look,customize}:{hide:()=>void;look:ReturnType<typeof use
   </aside>;
 }
 function SearchDialog({onClose}:{onClose:()=>void}){
-  const {data,t,open}=useHub();
+  const {data,t,open,user}=useHub();
+  const [topics,setTopics]=useState<{course:string;id:string;title:string;detail:string}[]>([]);
   const [q,setQ]=useState("");
   const router=useRouter();
+  const searching=!!q.trim();
+  useEffect(()=>{
+    if(!searching)return;
+    let live=true;
+    const timer=setTimeout(()=>api<typeof topics>("student?action=topics",{},"POST",user.id)
+      .then(rows=>{if(live)setTopics(rows);}).catch(()=>{}),180);
+    return ()=>{live=false;clearTimeout(timer);};
+  },[searching,user.id]);
   const results=[
+    ...tools.map(([key,en,zh])=>({label:t(en,zh),body:en+" "+zh,section:t("Tools","工具"),go:()=>router.push("/student?tool="+key)})),
     ...navItems.map(n=>({label:t(n.en,n.zh),section:t("Page","页面"),go:()=>router.push(`/${n.key}`)})),
     {label:t("My Academic Profile","我的学业资料"),section:t("Settings","设置"),go:()=>router.push("/settings?tab=academic")},
     {label:t("Four-semester plan","四学期规划"),section:t("Settings","设置"),go:()=>router.push("/settings?tab=semesters")},
     {label:t("School templates","学校课程模板"),section:t("My Courses","我的课程"),go:()=>router.push("/courses?tab=templates")},
     ...data.courses.map(c=>({label:`${c.code} ${c.name}`,section:t("Course","课程"),go:()=>router.push(`/courses/${c.id}`)})),
     ...data.assignments.map(a=>({label:a.title,section:t("Assignment","作业"),go:()=>router.push(`/assignments/${a.id}`)})),
-    ...data.notes.map(n=>({label:n.title,section:t("Note","笔记"),go:()=>open("note",{id:n.id})})),
+    ...topics.map(c=>({label:c.title,body:c.detail,section:t("Concept","知识点"),go:()=>router.push("/ai-learning?tab=tree&course="+c.course+"&concept="+encodeURIComponent(c.id))})),
+    ...data.notes.map(n=>({label:n.title,body:n.content+" "+n.tags.join(" "),section:t("Note","笔记"),go:()=>open("note",{id:n.id})})),
     ...data.plans.map(p=>({label:p.title,section:t("Plan","计划"),go:()=>open("plan",{id:p.id})})),
     ...data.calendar.map(e=>({label:e.title,section:t("Event","日程"),go:()=>open("calendar",{id:e.id})})),
-    ...data.resources.map(r=>({label:r.title,section:t("File","文件"),go:()=>window.open(`/api/uploads/${r.id}`,"_blank","noopener")})),
-  ].filter(r=>r.label.toLocaleLowerCase().includes(q.toLocaleLowerCase().trim())).slice(0,40);
+    ...data.resources.map(r=>({label:r.title,body:r.tags.join(" "),section:t("File","文件"),go:()=>window.open(`/api/uploads/${r.id}`,"_blank","noopener")})),
+  ].filter(r=>(r.label+" "+("body" in r?r.body:"")).toLocaleLowerCase().includes(q.toLocaleLowerCase().trim())).slice(0,40);
   return <Modal title={t("Search workspace","搜索工作区")} onClose={onClose}>
-    <input type="search" autoFocus placeholder={t("Search courses, assignments, notes...","搜索课程、作业、笔记…")} value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>{if(e.key==="Enter" && results[0]){onClose();results[0].go();}}}/>
+    <input type="search" autoFocus placeholder={t("Search courses, assignments, notes, files, concepts…","搜索课程、作业、笔记、文件、知识点…")} value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>{if(e.key==="Enter" && results[0]){onClose();results[0].go();}}}/>
     <div className="search-list">{results.map((r,i)=><button className="between" key={i} onClick={()=>{onClose();r.go();}}>{r.label}<small className="muted">{r.section}</small></button>)}
       {!results.length && <Empty title={t("No results","没有结果")} icon={Search}/>}</div>
   </Modal>;
@@ -129,6 +142,7 @@ export function Shell({children}:{children:ReactNode}){
   useEffect(()=>{document.title=pageTitle(page[p.locale]);},[page,p.locale]);
   useEffect(()=>{
     setReady(true);
+    if("serviceWorker" in navigator)void navigator.serviceWorker.register("/sw.js").catch(()=>{});
     const updateDay=()=>setNow(today(p.timezone));
     updateDay();
     const id=setInterval(updateDay,30000);
@@ -147,6 +161,7 @@ export function Shell({children}:{children:ReactNode}){
   return <div aria-busy={!ready} data-background={look.background} className={`frame studio ${mini?"mini":""} ${drawer?"drawer":""}`}>
     {drawer && <button aria-label={t("Close","关闭")} className="scrim" onClick={()=>setDrawer(false)}/>}
     {look.background==="photo"&&look.paper.startsWith("data:image/jpeg;base64,")&&<div className="wallpaper" style={{backgroundImage:'url("'+look.paper+'")'}}/>}
+    <ClassBell/>
     <Sidebar look={look} customize={()=>setCustom(true)} hide={()=>setDrawer(false)}/>
     {custom&&<Appearance look={look} save={save} close={()=>setCustom(false)}/>}
     <nav className="mobile-dock" aria-label={t("Shortcuts","快捷入口")}>

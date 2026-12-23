@@ -3,7 +3,7 @@
 import {useState} from "react";
 import {useHub} from "@/lib/store";
 import {gradeFor} from "@/lib/metrics";
-import {programs,topSix} from "@/lib/admissions";
+import {historicalBand,waterlooHistory,programs,topSix} from "@/lib/admissions";
 import {usePreference} from "./preference";
 
 type Entry=typeof programs[number] & {id:string;stage:number;deadline:string;notes:string};
@@ -32,6 +32,7 @@ export default function Applications(){
     {items.map(item=>{
       const update=(change:Partial<Entry>)=>save(items.map(p=>p.id===item.id?{...p,...change}:p));
       const {average,six,missing}=topSix(marks,item.required,item.include);
+      const history=historicalBand(item.name,item.required,item.include,average);
       return <section key={item.id} className="panel stack">
         <div className="between"><h2>Top 6 · {average===null?"—":average.toFixed(1)+"%"}</h2>
           {item.url&&/^https:\/\//.test(item.url)&&<a target="_blank" rel="noreferrer" href={item.url}>{t("Admission requirements","录取要求")} ↗</a>}
@@ -40,6 +41,11 @@ export default function Applications(){
         <label>{t("Prerequisites · separate alternatives with /","先修课程 · 可替代课程用 / 分隔")}<input value={item.required} onChange={e=>update({required:e.target.value})}/></label>
         <label><input type="checkbox" checked={item.include} onChange={e=>update({include:e.target.checked})}/> {t("Include prerequisites in Top 6","必修课计入 Top 6")}</label>
         <strong>{six.map(m=>m.code+" "+m.grade.toFixed(1)).join(" · ")||t("No eligible grades yet","暂无符合条件的成绩")}</strong>
+        {history?<div className="stack">
+          <a href={waterlooHistory} target="_blank" rel="noreferrer">{t("Waterloo Engineering · 2022 Ontario cohort","滑铁卢工程 · 2022 安省申请者")} ↗</a>
+          <p>{history.band}% · {t("Historical acceptance rate for this program group","该专业组历史录取比例")} {history.rate}%</p>
+          <small>{t("Not a personal forecast. Check course minimums, interviews and supplemental forms.","历史数据不代表个人录取概率。请核对单科最低分、面试及补充材料。")}</small>
+        </div>:<small>{t("No comparable historical band for this selection.","当前专业或成绩暂无可比历史数据。")}</small>}
         {!!missing.length&&<p>{t("Missing marks","缺少成绩")} · {missing.join(" · ")}</p>}
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:12}}>
           <label>{t("Progress","申请进度")}<select value={item.stage} onChange={e=>update({stage:Number(e.target.value)})}>{stages.map((s,i)=><option key={s} value={i}>{s}</option>)}</select></label>

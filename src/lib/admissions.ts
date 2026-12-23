@@ -25,3 +25,13 @@ export function topSix(marks:{code:string;grade:number|null}[],required:string,i
     six.reduce((n,m)=>n+m.grade,0)/6:null;
   return {six,missing,average};
 }
+
+// Ontario secondary school applicants in the 2022 cycle, grouped as in Waterloo's 2023 brochure.
+export const waterlooHistory="https://uwaterloo.ca/engineering/sites/default/files/uploads/documents/2023_uwaterloo_engineering_admissions_brochure.pdf#page=33";
+export function historicalBand(name:string,required:string,include:boolean,average:number|null){
+  const program=programs.find(p=>p.name===name&&p.include&&p.required===required);
+  if(!program||!include||average===null||average<85)return null;
+  const rates=name.includes("Software")?[2,11,29]:/Chemical|Civil/.test(name)?[17,62,90]:[2,22,66];
+  const index=average>=95?2:average>=90?1:0;
+  return {band:["85–<90","90–<95","95+"][index],rate:rates[index]};
+}

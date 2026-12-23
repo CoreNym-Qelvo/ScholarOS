@@ -12,4 +12,5 @@
 \ir 0005_smart_calendar.sql
 \ir 0006_google_calendar_sync.sql
 \ir 0007_google_login.sql
+\ir 0008_web_push.sql
 \ir local-grants.sql

@@ -35,6 +35,9 @@ export function sqlite() {
     );
     CREATE INDEX IF NOT EXISTS tokens_by_user ON tokens(user_id);
     CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY, attempts INTEGER, expires INTEGER);
+    CREATE TABLE IF NOT EXISTS student_push(
+      user_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, subscription TEXT NOT NULL,last_slot TEXT NOT NULL DEFAULT ''
+    );
     CREATE TABLE IF NOT EXISTS workspaces(
       user_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, data TEXT NOT NULL
     );

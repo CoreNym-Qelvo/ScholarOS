@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ScholarOS · Offline</title>
+<style>body{background:#17171b;color:#eee;text-align:center;font:16px system-ui;padding:10vh 12px}output{display:block;font-size:clamp(50px,12vw,110px);font-variant-numeric:tabular-nums;margin:36px}button,a{display:inline-block;background:#83e5c2;color:#17171b;padding:12px;border:none;border-radius:10px;margin:6px;font:inherit}</style>
+<h1>ScholarOS · Offline</h1><p>离线专注计时，不计入账户记录<br>Offline focus timer · Session stays on this page</p>
+<output>00:00</output><button id="toggle">开始 / Start</button><button id="reset">重置 / Reset</button><p><a href="/dashboard">重新连接 / Reconnect</a></p>
+<script>
+let start=0,spent=0;
+const toggleButton=document.querySelector("#toggle");
+toggleButton.onclick=()=>{if(start){spent+=Date.now()-start;start=0;}else start=Date.now();toggleButton.textContent=start?"暂停 / Pause":"继续 / Resume";};
+document.querySelector("#reset").onclick=()=>{spent=start=0;toggleButton.textContent="开始 / Start";};
+setInterval(()=>{const s=Math.floor((spent+(start?Date.now()-start:0))/1000);document.querySelector("output").value=[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,"0")).join(":");},250);
+</script></html>

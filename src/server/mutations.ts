@@ -33,6 +33,7 @@ export function updateProfile(state: State, input: Record<string, unknown>) {
   }
   const profile = profileSchema.parse({ ...state.profile, ...input });
   // Only registration starts setup. The planner can finish it with a draft or a full plan.
+  profile.familyShare = state.profile.familyShare;
   profile.academicSetupPending = state.profile.academicSetupPending;
   if (!profile.academicSetupPending) profile.semesterSetupStarted = false;
   if (profile.avatar) {

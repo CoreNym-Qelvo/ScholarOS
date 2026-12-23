@@ -38,6 +38,7 @@ function navigate(courseId: string, tab: Tab) {
 
 function Workspace({ courseId, tab }: { courseId: string; tab: Tab }) {
   const { data, t } = useHub();
+  const conceptId = useSearchParams().get("concept");
   const request = useCourseRequest(courseId);
   const [view, setView] = useState<AssistantView>();
   const [error, setError] = useState("");
@@ -108,7 +109,7 @@ function Workspace({ courseId, tab }: { courseId: string; tab: Tab }) {
         <Materials courseId={courseId} files={files} materials={view.materials} onUpdate={load} onPreview={setPreview} />
       </div>
       {tab === "tree" && (view.concepts.length ?
-        <Tree {...scope} concepts={view.concepts} onRead={read} onAsk={id => { setTopic(id); navigate(courseId, "tutor"); }} /> :
+        <Tree key={conceptId} {...scope} concepts={view.concepts} onRead={read} onAsk={id => { setTopic(id); navigate(courseId, "tutor"); }} /> :
         noContent)}
       {tab === "tutor" && (extracted.length || view.turns.length ?
         <Tutor {...scope} concepts={view.concepts} turns={view.turns} topic={topic} setTopic={setTopic} /> : noContent)}

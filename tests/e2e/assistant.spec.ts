@@ -96,6 +96,10 @@ test("course files stay private until enabled and support grounded learning, a q
     await button(page, "Retry").click();
     await expect(page.getByText("Analyzed", { exact: true })).toBeVisible();
     expect(calls[0]).toContain(quote);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("dialog").getByRole("searchbox").fill("magnitude");
+    await page.locator(".search-list button").filter({hasText:"Vector"}).first().click();
+    await expect(page).toHaveURL(/concept=/);
     await tab(page, "Knowledge tree").click();
     await expect(page.locator(".assistant-concept h2")).toHaveText("Vector");
     await page.getByRole("searchbox", { name: "Search concepts" }).fill("missing");

@@ -7,6 +7,7 @@ import "./globals.css";
 
 export const metadata:Metadata={
   applicationName:appName,
+  manifest:"/manifest.webmanifest",icons:{apple:"/mark-192.png"},
   title:{default:appName,template:pageTitle("%s")},
   description:"Your Academic Life, Organized.",
 };

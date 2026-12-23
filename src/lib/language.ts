@@ -12,6 +12,7 @@ export function syncLanguage(locale: Locale) {
 const errorMessages: Record<string, string> = {
   "Email or password is incorrect.": "邮箱或密码不正确。",
   "This account uses Google sign-in.": "该账户请使用谷歌登录。",
+  "Push unavailable": "服务器尚未配置消息推送。",
   "Sign in to connect Classroom.": "请先登录，再连接 Google 课堂。",
   "Google Classroom is not configured.": "尚未配置 Google 课堂。",
   "Classroom sync failed. Check permissions and course access.": "课堂同步失败，请检查授权和课程访问权限。",

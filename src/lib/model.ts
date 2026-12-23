@@ -1,3 +1,4 @@
+import {studentFields} from "./student";
 import { z } from "zod";
 import { literacyMethods } from "./graduation-policy";
 import { today } from "./dates";
@@ -68,6 +69,7 @@ export const semesterDraftSchema = z.array(z.object({
 })).length(4);
 export type SemesterInput = z.infer<typeof semesterInputSchema>;
 export const profileSchema = z.object({
+  ...studentFields,
   name: title.default("Student"),
   firstName: z.string().trim().max(180).default(""),
   lastName: z.string().trim().max(180).default(""),

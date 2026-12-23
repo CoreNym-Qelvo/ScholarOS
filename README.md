@@ -211,6 +211,7 @@ Optional overrides (normally unnecessary): `OSSD_PG_ENGINE=docker|native|pg0|leg
 6. `drizzle/0005_smart_calendar.sql` — Google Calendar connections, reminder receipts and the Study Planning AI task
 7. `drizzle/0006_google_calendar_sync.sql` — Google Calendar event links, sync checkpoints and background scheduling
 8. `drizzle/0007_google_login.sql` — Google sign-in identities for local accounts
+9. `drizzle/0008_web_push.sql` — encrypted browser push subscriptions for the reminder worker
 
 Apply any pending migrations in order. A Supabase CLI local stack (`NEXT_PUBLIC_SUPABASE_URL` on localhost) is also detected as an external Supabase configuration and left untouched. The application uses Supabase Auth, SSR cookie handling and Storage; it does not use Supabase Realtime. Because plain PostgreSQL + pgvector is not a complete Supabase replacement, OSSD Hub never claims a Supabase stack is ready just because PostgreSQL is reachable; for full Supabase features use Supabase CLI + `supabase start`.
 
@@ -255,3 +256,23 @@ The shortlist includes [Waterloo Engineering](https://uwaterloo.ca/engineering/f
 Enable the Classroom API for the existing Google OAuth client and register the additional redirect URI `<APP_URL>/api/classroom`. The same environment variables as Google Calendar apply. Classroom asks separately for read access to [courses](https://developers.google.com/workspace/classroom/reference/rest/v1/courses/list), [the student's coursework](https://developers.google.com/workspace/classroom/reference/rest/v1/courses.courseWork/list) and [materials](https://developers.google.com/workspace/classroom/reference/rest/v1/courses.courseWorkMaterials/list). The encrypted refresh token stays in an HTTP-only cookie scoped to this route for up to 30 days.
 
 Connect under **Google Classroom**, map up to 20 courses and choose Sync now or opt into a 15-minute interval while Dashboard is open and visible. Dated work updates assignment titles and deadlines while keeping grades and progress. Undated work and materials import as notes with source links. Attachments stay on Google. Edited note content is preserved. Removing posts on Google or disconnecting this browser leaves previously imported records in place.
+
+## Student tools
+
+Open **Student tools** or use Cmd/Ctrl + K. The search dialog includes tools, course names and codes, assignments, file names and tags, note contents and tags, and analyzed concept titles and descriptions. Select a concept to open its course and definition.
+
+- **Assignment coach** accepts instructions, rubrics and an optional draft. Review the suggested checklist and feedback before saving a note.
+- **Report card** accepts text or files up to 4 MB. Remove identifying information first. Check each course code, final grade and earned credit before importing completed courses. Existing codes are skipped. Rows without earned credit values require review.
+- **Lecture recorder** requires permission from participants. Audio recording uses MediaRecorder. Live transcription uses browser speech recognition where supported and may involve a separate provider. Download the audio before leaving. Review the text or paste a transcript and request a summary with bilingual caption pairs. Translation runs after submission.
+- **Flashcards** generates a deck from study material. Tap to flip, then choose Again or Remembered. Successful reviews advance from one day to three days and triple up to 120 days. The profile stores up to 500 cards.
+- All four AI tools require both AI and document sharing. Digital text extraction uses the existing document parser. Scans and photos need a vision-capable provider. Each AI action uses the configured provider and validates the result before returning it.
+- **University applications** compares eligible Ontario applicant marks with [Waterloo Engineering's 2022 program-group data](https://uwaterloo.ca/engineering/sites/default/files/uploads/documents/2023_uwaterloo_engineering_admissions_brochure.pdf#page=33). The figures describe historical cohorts. The scholarship page checks grade bands for [Waterloo entrance awards](https://uwaterloo.ca/future-students/financing/scholarships) and accepts custom opportunities and deadlines. Verify current eligibility and dates with the school.
+- **Portfolio** records volunteering, awards, competitions and clubs. Print a résumé or save it as PDF from the browser. **Achievements** uses completed study activity, daily goals and streaks.
+- **Family access** creates a seven-day read-only link for the selected categories. Anyone who obtains the link can view the shared information. A replacement invalidates the previous link. Revocation blocks future reads. An open viewer checks once a minute. No link is emailed automatically.
+- **School timetable** rotates between Day 1 and Day 2 on weekdays excluding entered holidays. Use the school time zone and choose an actual Day 1 as the anchor. Foreground reminders use the profile reminder setting.
+
+### Installation and Web Push
+
+Serve the application over HTTPS or localhost and visit while online. The service worker caches the public offline timer and icon only. Offline timer sessions do not sync to the account. Use the browser install menu or Add to Home Screen. Push support depends on the device and browser.
+
+Apply migration 0008 on PostgreSQL. Local development applies grants through the standard setup. SQLite creates the table automatically. Generate VAPID keys once with `npx web-push generate-vapid-keys` and set the three VAPID variables in .env.example on the server. Use the existing encryption key configuration and a CALENDAR_JOB_SECRET of at least 32 characters. Never put private keys into browser variables. Schedule a server-side HTTPS POST to `/api/push` once a minute with a JSON body of `{"action":"job"}`, Content-Type application/json, and the existing calendar job bearer authorization. One browser subscription per account is supported. The job handles the current minute only. Notifications contain generic class start/end and one-hour assignment reminders.
