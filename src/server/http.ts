@@ -59,8 +59,8 @@ export async function boundedBody(request: Request, max: number) {
   return Buffer.concat(buffers);
 }
 
-export async function readBody(request: Request) {
-  const buffer = await boundedBody(request, 2_000_000);
+export async function readBody(request: Request, max = 2_000_000) {
+  const buffer = await boundedBody(request, max);
   if (!buffer.length) return {};
   try {
     const body: unknown = JSON.parse(buffer.toString("utf8"));

@@ -51,4 +51,8 @@ begin
   end if;
 end $$;
 
+grant select, insert, update, delete on mobile_private to ossd_server;
+drop policy if exists mobile_worker on mobile_private;
+create policy mobile_worker on mobile_private to ossd_server using (true) with check (true);
+
 commit;

@@ -1,3 +1,4 @@
+import {binding,handoff,type Binding} from "./mobile-auth";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -22,7 +23,7 @@ const loginScope = `openid email ${calendarScope}`;
 const pendingAge = 30 * 60;
 const oauthAge = 10 * 60;
 
-type PendingGoogle = {
+type PendingGoogle = { mobile?:Binding;
   sub: string; email: string; refreshToken?: string; locale?: "en" | "zh"; expires: number;
 };
 
@@ -51,13 +52,13 @@ function digest(text: string) {
   return createHash("sha256").update(text).digest("hex");
 }
 
-export async function startGoogleLogin(locale?: string) {
+export async function startGoogleLogin(locale?: string,mobile?:Binding) {
   const config = googleLoginConfig();
   if (!config) throw new HttpError(503, "Google sign-in is not configured.");
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
   const chosen = locale === "zh" || locale === "en" ? locale : undefined;
-  const envelope = encryptSecret(JSON.stringify({ state, verifier, locale: chosen, expires: Date.now() + oauthAge * 1000 }), "google-login-oauth");
+  const envelope = encryptSecret(JSON.stringify({ state, verifier, mobile, locale: chosen, expires: Date.now() + oauthAge * 1000 }), "google-login-oauth");
   (await cookies()).set(oauthCookie, envelope, {
     ...await cookieBase(), path: callbackPath, maxAge: oauthAge,
   });
@@ -76,7 +77,7 @@ async function readPending(): Promise<PendingGoogle | null> {
   try {
     const pending = z.object({
       sub: z.string().min(1), email: z.string().email(), refreshToken: z.string().min(1).optional(),
-      locale: z.enum(["en", "zh"]).optional(), expires: z.number(),
+      mobile:binding.optional(),locale: z.enum(["en", "zh"]).optional(), expires: z.number(),
     }).parse(JSON.parse(decryptSecret(raw, "google-login-pending")));
     return pending.expires > Date.now() ? pending : null;
   } catch {
@@ -109,13 +110,14 @@ async function signInLocal(user: User, commit: (session: LocalSession) => Promis
   });
 }
 
-async function finishExisting(user: User, refreshToken: string | undefined, locale?: "en" | "zh") {
+async function finishExisting(user: User, refreshToken: string | undefined, locale?: "en" | "zh",mobile?:Binding) {
   const access = await ensureUserAccess(user);
   if (access.status !== "active") throw new HttpError(403, "This account has been disabled. Contact an administrator.");
   await signInLocal(user, session => startLocalSessionById(user.id, session));
   const profile = await signInProfile(user, locale);
   if (refreshToken) await saveGoogleRefreshToken({ ...user, role: access.role }, refreshToken).catch(() => {});
   await clearPending();
+  if(mobile)return handoff(user.id,mobile);
   return profile.academicSetupPending ? "/academic-setup" : "/dashboard";
 }
 
@@ -126,10 +128,10 @@ export async function finishGoogleLogin(url: URL) {
   const envelope = jar.get(oauthCookie)?.value;
   jar.set(oauthCookie, "", { ...await cookieBase(), path: callbackPath, maxAge: 0 });
   if (url.searchParams.get("error") || !envelope) return "/login?google=cancelled";
-  let oauth: { state: string; verifier: string; locale?: "en" | "zh"; expires: number };
+  let oauth: { mobile?:Binding; state: string; verifier: string; locale?: "en" | "zh"; expires: number };
   try {
     oauth = z.object({
-      state: z.string(), verifier: z.string(), locale: z.enum(["en", "zh"]).optional(), expires: z.number(),
+      state: z.string(), verifier: z.string(), mobile:binding.optional(),locale: z.enum(["en", "zh"]).optional(), expires: z.number(),
     }).parse(JSON.parse(decryptSecret(envelope, "google-login-oauth")));
   } catch {
     return "/login?google=cancelled";
@@ -161,15 +163,15 @@ export async function finishGoogleLogin(url: URL) {
   const refreshToken = token.refresh_token;
   const linked = await accountByGoogleSub(identity.sub);
   if (linked) {
-    return finishExisting({ id: linked.id, email: linked.email, name: linked.name, guest: false }, refreshToken, oauth.locale);
+    return finishExisting({ id: linked.id, email: linked.email, name: linked.name, guest: false }, refreshToken, oauth.locale,oauth.mobile);
   }
   const existing = await accountRecordByEmail(email);
   if (existing) {
     await linkGoogleIdentity(existing.id, identity.sub, email);
-    return finishExisting({ id: existing.id, email, name: existing.name, guest: false }, refreshToken, oauth.locale);
+    return finishExisting({ id: existing.id, email, name: existing.name, guest: false }, refreshToken, oauth.locale,oauth.mobile);
   }
   await writePending({
-    sub: identity.sub, email, refreshToken, locale: oauth.locale, expires: Date.now() + pendingAge * 1000,
+    sub: identity.sub, email, refreshToken, mobile:oauth.mobile,locale: oauth.locale, expires: Date.now() + pendingAge * 1000,
   });
   return `/register?google=1${oauth.locale ? `&lang=${oauth.locale}` : ""}`;
 }
@@ -189,5 +191,5 @@ export async function registerGoogleAccount(input: Record<string, unknown>, gues
   await ensureUserAccess(account);
   if (pending.refreshToken) await saveGoogleRefreshToken(account, pending.refreshToken).catch(() => {});
   await clearPending();
-  return { redirect: "/academic-setup" };
+  return { redirect: pending.mobile?await handoff(id,pending.mobile):"/academic-setup" };
 }

@@ -1,0 +1,57 @@
+import {test,expect} from "@playwright/test";
+import {randomUUID} from "node:crypto";
+import {enterAsGuest} from "./guest";
+
+test("legacy browser import, second client write, optimistic conflicts, isolation and paging",async({page,playwright,baseURL})=>{
+  await enterAsGuest(page);
+  const web=page.request;
+  const {userId}=await (await web.get("/api/me")).json();
+  const key="scholar:"+userId+":applications";
+  const entry={id:randomUUID(),name:"Old program",required:"",url:"",include:true,stage:0,deadline:"",notes:""};
+  await page.evaluate(({key,entry})=>localStorage.setItem(key,JSON.stringify([entry])),{key,entry});
+  await page.goto("/applications");
+  await page.getByRole("button",{name:"Confirm",exact:true}).click();
+  await expect(page.locator("input[value='Old program']")).toBeVisible();
+  await expect.poll(()=>page.evaluate(key=>localStorage.getItem(key),key)).toBe(null);
+  const phone=await playwright.request.newContext({baseURL,storageState:await page.context().storageState(),extraHTTPHeaders:{"X-OSSD-Workspace":userId}});
+  const item="/api/applications/"+entry.id;
+  const {revision}=await (await phone.get(item)).json();
+  expect((await phone.patch(item,{data:{revision,stage:3}})).ok()).toBeTruthy();
+  expect((await web.patch(item,{data:{revision,stage:4}})).status()).toBe(409);
+  await page.reload();
+  await expect(page.getByRole("combobox",{name:"Progress",exact:true})).toHaveValue("3");
+  const latest=await (await phone.get(item)).json();
+  const created=await (await phone.post("/api/applications",{data:{...entry,id:randomUUID(),name:"Second",revision:latest.revision}})).json();
+  expect(created.value).toHaveLength(2);
+  const deleted=await (await web.delete("/api/applications/"+created.value[0].id,{data:{revision:created.revision}})).json();
+  expect(deleted.value).toHaveLength(1);
+  expect((await phone.put("/api/applications",{data:created})).status()).toBe(409);
+  const change={deck:[],baseRevisions:{deck:0}};
+  expect((await phone.patch("/api/profile",{data:change})).ok()).toBeTruthy();
+  expect((await web.patch("/api/profile",{data:change})).status()).toBe(409);
+  expect((await phone.put("/api/preferences/sidebar-mini",{data:{revision:0,value:true}})).ok()).toBeTruthy();
+  expect((await (await web.get("/api/preferences/sidebar-mini")).json()).value).toBe(true);
+  const pref="/api/preferences/sidebar-mini";
+  expect((await phone.delete(pref,{data:{revision:1}})).ok()).toBeTruthy();
+  expect((await web.put(pref,{data:{revision:0,value:true}})).status()).toBe(409);
+  const device="/api/devices/"+randomUUID();
+  expect((await phone.put(device,{data:{platform:"apns",token:"a".repeat(64)}})).ok()).toBeTruthy();
+  expect((await phone.delete(device)).ok()).toBeTruthy();
+  const course=await (await web.post("/api/courses",{data:{name:"English",code:"ENG4U"}})).json();
+  expect(course.id).toBeTruthy();
+  let cursor="";
+  for(let i=0;i<20;i++){
+    const result=await (await phone.get("/api/sync?limit=1"+(cursor?"&cursor="+cursor:""))).json();
+    cursor=result.cursor;
+    if(!result.hasMore)break;
+  }
+  expect((await web.delete("/api/courses/"+course.id)).ok()).toBeTruthy();
+  expect((await (await phone.get("/api/sync?cursor="+cursor)).json()).changes).toContainEqual({collection:"courses",id:course.id,deleted:true});
+  const other=await playwright.request.newContext({baseURL});
+  await other.post("/api/auth/guest",{data:{}});
+  expect((await other.get("/api/sync?cursor="+cursor)).status()).toBe(410);
+  expect((await other.get(item)).status()).toBe(404);
+  expect((await other.get("/api/me",{headers:{"X-OSSD-Workspace":userId}})).status()).toBe(401);
+  await other.dispose();
+  await phone.dispose();
+});

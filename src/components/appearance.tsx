@@ -66,7 +66,7 @@ export function Appearance({look,save,close}:{look:Look;save:(value:Look)=>void;
           {look.paper&&<option value="photo">{t("My image","我的图片")}</option>}
         </select>
       </label>
-      <label>{t("Local image · only on this browser","自定义图片 · 仅保存在此浏览器")}
+      <label>{t("Image · synced to your account","自定义图片 · 随账号同步")}
         <input type="file" disabled={loading} accept="image/jpeg,image/png,image/webp" onChange={e=>{
           const file=e.target.files?.[0];if(file)void upload(file);e.target.value="";
         }}/>

@@ -57,6 +57,7 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
       const preferred = action === "register" || (action === "guest" && !guest) ? locale : chosen;
       const result = await api<AuthResult>(`auth/${action}`, { ...body, locale: preferred });
       if (result.redirect) {
+        if(action==="google-register"&&result.redirect.startsWith("https://")){location.replace(result.redirect);return;}
         location.replace(result.redirect === "/academic-setup" ? result.redirect : "/dashboard");
         return;
       }

@@ -1,3 +1,7 @@
+import {binding,device,exchange,mobileRedirect,unregister} from "@/server/mobile-auth";
+import {replaceValue,checkShared,settings,Conflict,delta} from "@/server/mobile-sync";
+import {signIn} from "@/server/auth";
+import {googleLoginAvailable} from "@/server/google-login";
 import { z } from "zod";
 import { activities, byDate, heatmapRange, levelFor, summarize } from "@/lib/metrics";
 import { today } from "@/lib/dates";
@@ -43,6 +47,12 @@ async function handle(request: Request, route: Route) {
   if (path.length > 2) throw missing();
   if (method !== "GET" && !validOrigin(request)) throw new HttpError(403, "Invalid request origin.");
   if (section === "auth" && arg) {
+    if(method==="GET"&&arg==="mobile"){
+      const target=mobileRedirect();
+      if(!target||target.href!==url.searchParams.get("redirect_uri"))throw new HttpError(400,"Invalid mobile redirect.");
+      return redirect(await startGoogleLogin(url.searchParams.get("lang")??undefined,binding.parse(Object.fromEntries(url.searchParams))));
+    }
+    if(method==="POST"&&arg==="mobile-exchange")return exchange(request,signIn);
     if (method === "GET" && arg === "guest") return redirect("/login");
     if (method === "GET" && arg === "callback") return redirect(await callback(url));
     if (method === "GET" && arg === "google") {
@@ -64,12 +74,26 @@ async function handle(request: Request, route: Route) {
     }
     if (method === "POST") {
       if (arg === "logout" && request.headers.has("x-ossd-workspace")) await requireUser(request);
-      return json(await authenticate(arg, await readBody(request), url));
+      const body=await readBody(request);
+      if(arg==="logout"){
+        const signed=await currentUser();
+        if(signed)await unregister(signed,body.deviceId===undefined?undefined:z.uuid().parse(body.deviceId));
+      }
+      return json(await authenticate(arg, body, url));
     }
     throw missing();
   }
 
   const user = await requireUser(request);
+  if(section==="me"&&!arg&&method==="GET"){
+    const {profile}=await getState(user);
+    return json({userId:user.id,guest:user.guest,locale:profile.locale,features:{
+      mobileOAuth:!!mobileRedirect()&&googleLoginAvailable(),deviceRegistration:true,sync:true,aiEnabled:profile.aiEnabled
+    }});
+  }
+  if(section==="devices"&&arg)return device(request,user,arg);
+  if(section==="applications"||section==="preferences")return settings(request,user,section,arg);
+  if(section==="sync"&&!arg&&method==="GET")return delta(user,url);
   const key = request.headers.get("idempotency-key");
   if (section === "uploads") {
     if (method === "POST" && !arg) return json(await upload(user, request), 201);
@@ -84,15 +108,21 @@ async function handle(request: Request, route: Route) {
   }
   if (section === "profile" && method === "PATCH" && !arg) {
     const body = await readBody(request);
-    return json(await writeState(user, "profile.update", data => updateProfile(data, body)));
+    return json(await writeState(user, "profile.update", data => {checkShared(data.profile,body);return updateProfile(data,body);}));
   }
   if (section === "semester-plan" && method === "POST" && !arg) {
     const body = await readBody(request);
-    return json(await writeState(user, "semester-plan.save", state => saveSemesterPlan(state, body, user.id, key)));
+    return json(await writeState(user, "semester-plan.save", state => {
+      if(body.draftRevision!==undefined)replaceValue(state.profile,"semester-draft",null,body.draftRevision);
+      return saveSemesterPlan(state,body,user.id,key);
+    }));
   }
   if (section === "semester-plan" && method === "POST" && arg === "draft") {
-    const { semesters } = await readBody(request);
-    return json(await writeState(user, "semester-plan.draft", state => saveSemesterDraft(state, semesters)));
+    const { semesters,draftRevision } = await readBody(request);
+    return json(await writeState(user, "semester-plan.draft", state => {
+      if(draftRevision!==undefined)replaceValue(state.profile,"semester-draft",null,draftRevision);
+      return saveSemesterDraft(state,semesters);
+    }));
   }
   if (section === "courses" && method === "POST" && arg === "import") {
     const { text } = await readBody(request);
@@ -129,7 +159,7 @@ async function handle(request: Request, route: Route) {
 
 async function dispatch(request: Request, route: Route) {
   try { return await handle(request, route); }
-  catch (error) { return errorResponse(error); }
+  catch (error) { if(error instanceof Conflict)return json({error:error.message,latest:error.latest},409);return errorResponse(error); }
 }
 
-export { dispatch as GET, dispatch as POST, dispatch as PATCH, dispatch as DELETE };
+export { dispatch as GET, dispatch as POST, dispatch as PATCH, dispatch as PUT, dispatch as DELETE };

@@ -27,7 +27,7 @@ export default function Applications(){
           <button className="btn" key={p.name} onClick={()=>add(p)}>＋ {p.name}</button>)}
         <button className="btn primary" onClick={()=>add({name:"",required:"",url:"",include:true})}>＋ {t("Custom program","自定义专业")}</button>
       </div>
-      <p className="subtle">{t("Saved on this browser. Estimates use your highest Gradebook mark per 4U/M code. Check minimum marks, equivalents and supplements with each school.","申请记录保存在此浏览器。按成绩册每个 4U/M 代码的最高分估算。请向学校确认最低分、等效课程及补充材料。")}</p>
+      <p className="subtle">{t("Saved to your account. Estimates use your highest Gradebook mark per 4U/M code. Check minimum marks, equivalents and supplements with each school.","申请记录随账号同步。按成绩册每个 4U/M 代码的最高分估算。请向学校确认最低分、等效课程及补充材料。")}</p>
     </section>
     {items.map(item=>{
       const update=(change:Partial<Entry>)=>save(items.map(p=>p.id===item.id?{...p,...change}:p));

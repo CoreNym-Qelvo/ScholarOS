@@ -70,6 +70,10 @@ export const semesterDraftSchema = z.array(z.object({
 export type SemesterInput = z.infer<typeof semesterInputSchema>;
 export const profileSchema = z.object({
   ...studentFields,
+  synced: z.record(z.string(), z.object({
+    revision:z.int().positive(), updatedAt:z.string(), value:z.unknown()
+  })).default({}),
+  revisions:z.record(z.string(),z.int().nonnegative()).default({}),
   name: title.default("Student"),
   firstName: z.string().trim().max(180).default(""),
   lastName: z.string().trim().max(180).default(""),

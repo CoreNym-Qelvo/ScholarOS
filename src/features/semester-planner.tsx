@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {usePreference} from "./preference";
+import { useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, CalendarRange, Check, CircleCheck, Minus, Plus, Save, Target, X } from "lucide-react";
 import { Tip } from "@/components/ui";
-import { codeKey, semesterDraftSchema, semesterPlanInputSchema } from "@/lib/model";
+import { codeKey, semesterPlanInputSchema } from "@/lib/model";
 import { useHub } from "@/lib/store";
 import { choiceDetails, choiceId, creditSum, planDraft, type SemesterDraft } from "./semester-options";
 import { SemesterPicker } from "./semester-picker";
@@ -18,33 +19,22 @@ function hasVariableCredits(course: SemesterDraft["courses"][number]) {
 }
 
 export function SemesterPlanner({ setup }: { setup?: Setup }) {
-  const { data, t, user, command, toast } = useHub();
-  const [edits, setEdits] = useState<SemesterDraft[]>();
+  const { data, t, command, toast, drafts } = useHub();
+  const [edits,setEdits]=usePreference<SemesterDraft[]|undefined>("semester-draft",undefined);
   const [picker, setPicker] = useState<number>();
   const [bulk, setBulk] = useState(!!setup);
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const draftKey = setup ? `ossd:semester-draft:${user.id}` : "";
+
+  const syncing=!!drafts["semester-draft"];
   const savedDraft = data.profile.semesterDraft;
   const draft = edits ?? savedDraft ?? planDraft(data.profile.semesterPlan);
   const disabled = saving || setup?.disabled;
 
-  useEffect(() => {
-    if (!draftKey) return;
-    try {
-      const stored = sessionStorage.getItem(draftKey);
-      if (stored) setEdits(semesterDraftSchema.parse(JSON.parse(stored)));
-    } catch { /* A missing or invalid draft falls back to the saved plan. */ }
-  }, [draftKey]);
-
   function change(index: number, patch: Partial<SemesterDraft>) {
     const next = draft.map((s, i) => i === index ? { ...s, ...patch } : s);
     setEdits(next);
-    if (draftKey) {
-      try { sessionStorage.setItem(draftKey, JSON.stringify(next)); }
-      catch { /* In-memory editing still works without browser storage. */ }
-    }
   }
 
   const owned = new Set(data.courses.filter(c=>c.status!=="Dropped").map(c=>codeKey(c.code)));
@@ -71,7 +61,7 @@ export function SemesterPlanner({ setup }: { setup?: Setup }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (disabled) return;
+    if (disabled||syncing) return;
     const result = semesterPlanInputSchema.safeParse({
       semesters: rows.map(({value,courses})=>({targetCredits:value,courses})),
     });
@@ -84,17 +74,15 @@ export function SemesterPlanner({ setup }: { setup?: Setup }) {
   }
 
   async function savePlan(endpoint: "semester-plan" | "semester-plan/draft", payload: object) {
-    if (disabled) return;
+    if (disabled||syncing) return;
     setSaving(true);
     setup?.onSaving(true);
     try {
-      await command(endpoint, payload);
+      await command(endpoint, {...payload,draftRevision:data.profile.synced["semester-draft"]?.revision??0});
       if (setup) {
-        try { sessionStorage.removeItem(draftKey); } catch { /* Storage may be disabled. */ }
         location.replace("/dashboard");
         return;
       }
-      setEdits(undefined);
       setShowErrors(false);
       toast(endpoint.endsWith("/draft") ? t("Draft saved.","草稿已保存。") : t("Semester plan saved.","学期规划已保存。"));
     } catch { /* The workspace displays the server error. */ }
@@ -191,11 +179,11 @@ export function SemesterPlanner({ setup }: { setup?: Setup }) {
         </button> : <button type="button" className="row muted" disabled={disabled || !edits}
           onClick={()=>{setEdits(undefined);setShowErrors(false);}}>{t("Discard changes","放弃更改")}</button>}
         <div className="actions">
-          <button className="btn" type="button" disabled={disabled || (!setup && !edits)}
+          <button className="btn" type="button" disabled={disabled || syncing || (!setup && !edits)}
             onClick={() => void savePlan("semester-plan/draft", { semesters: draft })}>
             <Save size={16}/>{setup ? t("Save draft and continue","保存草稿并继续") : t("Save draft","保存草稿")}
           </button>
-          <button className="btn primary" type="submit" disabled={disabled}>
+          <button className="btn primary" type="submit" disabled={disabled||syncing}>
             <Check size={17}/>{saving ? t("Saving...","保存中…") : setup ? t("Finish setup","完成设置") : t("Save plan","保存规划")}
           </button>
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import {LegacyImport,useWrites} from "@/features/preference";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
 import { X } from "lucide-react";
@@ -11,7 +12,7 @@ import type { User } from "@/server/config";
 type Params={id?:string;courseId?:string;date?:string;templateId?:string};
 type Dialog=Params & {kind:string};
 type Question={message:string;resolve:(result:boolean)=>void};
-type Hub={
+type Hub=ReturnType<typeof useWrites> & {
   data:State;user:User;local:boolean;localPostgres:boolean;aiAvailable:boolean;dialog:Dialog|null;
   t:(en:string,zh:string)=>string;
   open:(kind:string,params?:Params)=>void;
@@ -37,12 +38,14 @@ export async function api<T>(path:string,body?:object,method=body?"POST":"GET",w
   if(workspace)headers["X-OSSD-Workspace"]=workspace;
   if (body) headers["Content-Type"]="application/json";
   if(method==="POST") headers["Idempotency-Key"]=crypto.randomUUID();
-  const res=await fetch(`/api/${path}`,{method,body:body?JSON.stringify(body):undefined,headers,cache:"no-store"})
+  const encoded=body?JSON.stringify(body):undefined;
+  const keepalive=(path==="applications"||path.startsWith("preferences/"))&&!!encoded&&encoded.length<15000;
+  const res=await fetch(`/api/${path}`,{method,body:encoded,headers,cache:"no-store",keepalive})
     .catch(()=>{throw requestError("Failed to fetch");});
   const payload=await res.json().catch(()=>null);
   if(!res.ok){
     if(res.status===401 && (workspace || !path.startsWith("auth/"))) location.replace("/login");
-    throw requestError(payload?.error || `Request failed (${res.status})`,res.status);
+    throw Object.assign(requestError(payload?.error || `Request failed (${res.status})`,res.status),{latest:payload?.latest,status:res.status});
   }
   if(path.startsWith("auth/") && payload?.redirect){
     try{localStorage.setItem(sessionSignal,String(Date.now()));}catch{/* Storage may be disabled. */}
@@ -64,17 +67,36 @@ export function HubProvider({initial,user,local,localPostgres,aiAvailable,childr
     setMessage(text);
     timeout.current=setTimeout(()=>setMessage(""),4400);
   },[]);
+  const writes=useWrites(user.id,(key,record)=>{
+    setData(old=>{
+      if(old.profile.synced[key]?.revision>=record.revision)return old;
+      return {...old,profile:{...old.profile,synced:{...old.profile.synced,[key]:record}}};
+    });
+  },toast);
+  const failed=Object.keys(writes.drafts).find(k=>writes.drafts[k].failed);
+  const [minimized,minimize]=useState(false);
+  const [conflict,showConflict]=useState<unknown>();
   const refresh=useCallback(async()=>{
     const n=++generation.current;
     const result=await api<State>("state",undefined,"GET",user.id);
-    if(n===generation.current) setData(result);
+    if(n===generation.current)setData(old=>{
+      for(const [key,row] of Object.entries(old.profile.synced)){
+        if(row.revision>(result.profile.synced[key]?.revision??0))result.profile.synced[key]=row;
+      }
+      return result;
+    });
   },[user.id]);
   useEffect(()=>{
     function focus(){refresh().catch(e=>toast(e.message));}
     function changed(e:StorageEvent){if(e.key===sessionSignal)location.reload();}
+    // A reload can start server rendering before the last keepalive write
+    // finishes. Revalidate the snapshot after hydration in that case.
+    if((performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming)?.type==="reload")focus();
+    const poll=setInterval(()=>{if(!document.hidden)focus();},60000);
     window.addEventListener("focus",focus);
     window.addEventListener("storage",changed);
     return ()=>{
+      clearInterval(poll);
       window.removeEventListener("focus",focus);
       window.removeEventListener("storage",changed);
     };
@@ -99,9 +121,11 @@ export function HubProvider({initial,user,local,localPostgres,aiAvailable,childr
   },[refresh,t,toast,user.id]);
   const save=useCallback(<T,>(collection:string,item:object)=>{
     const {id,...body}=item as {id?:string};
-    if(collection==="profile") return command<T>("profile",body,"PATCH");
+    if(collection==="profile") return command<T>("profile",{...body,baseRevisions:Object.fromEntries(
+      ["deck","portfolio","rotation","awards","readNotifications"].map(k=>[k,data.profile.revisions[k]??0])
+    )},"PATCH").catch(e=>{if(e.status===409&&e.latest)showConflict({draft:body,latest:e.latest});throw e;});
     return id?command<T>(`${collection}/${id}`,body,"PATCH"):command<T>(collection,body);
-  },[command]);
+  },[command,data.profile.revisions]);
   const update=useCallback(async(changes:Partial<Profile>)=>{await save("profile",changes);},[save]);
   const remove=useCallback(async(collection:string,id:string,message?:string)=>{
     if(!await ask(message || t("Delete this item permanently?","永久删除这条记录吗？")))return false;
@@ -133,9 +157,22 @@ export function HubProvider({initial,user,local,localPostgres,aiAvailable,childr
   },[refresh,t,toast,user.id]);
   const close=useCallback(()=>setDialog(null),[]);
   const open=useCallback((kind:string,params:Params={})=>setDialog({kind,...params}),[]);
-  return <Context.Provider value={{data,user,local,localPostgres,aiAvailable,t,toast,dialog,open,close,save,update,ask,remove,refresh,upload,command}}>
+  return <Context.Provider value={{...writes,data,user,local,localPostgres,aiAvailable,t,toast,dialog,open,close,save,update,ask,remove,refresh,upload,command}}>
     <LocaleContext.Provider value={data.profile.locale}><TooltipProvider delayDuration={350}>
       <div data-theme={data.profile.theme} className="workspace">{children}</div>
+      <LegacyImport/>
+      {failed&&minimized&&<button className="toast" onClick={()=>minimize(false)}>{t("Unsynced draft","未同步草稿")} · {failed}</button>}
+      {failed && !minimized && <Modal title={t("Not synced","尚未同步")+" · "+failed} onClose={()=>minimize(true)}>
+        <p>{t("Copy your draft before reloading the server copy.","加载服务器版本前，请复制保留下方草稿。")}</p>
+        <textarea readOnly value={JSON.stringify(writes.drafts[failed].value,null,2)}/>
+        <button className="btn" onClick={()=>writes.preference(failed,writes.drafts[failed].value,writes.drafts[failed].revision)}>{t("Retry","重试")}</button>
+        <button className="btn" onClick={()=>refresh().then(()=>writes.discard(failed)).catch(e=>toast(e.message))}>{t("Discard draft and reload","丢弃草稿并重新加载")}</button>
+      </Modal>}
+      {!!conflict&&<Modal title={t("Version conflict","版本冲突")} onClose={()=>showConflict(undefined)}>
+        <p>{t("Copy the draft and compare with the latest version before editing again.","请复制草稿，与最新版本核对后重新编辑。")}</p>
+        <textarea readOnly value={JSON.stringify(conflict,null,2)}/>
+        <button className="btn" onClick={()=>refresh().then(()=>showConflict(undefined)).catch(e=>toast(e.message))}>{t("Reload","重新加载")}</button>
+      </Modal>}
       {question && <Modal title={t("Confirm","确认操作")} onClose={()=>answer(false)}>
         <p>{question.message}</p><div className="actions end"><button className="btn" onClick={()=>answer(false)}>{t("Cancel","取消")}</button>
         <button className="btn primary" onClick={()=>answer(true)}>{t("Confirm","确认")}</button></div>

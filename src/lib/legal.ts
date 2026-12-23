@@ -88,7 +88,7 @@ const privacyEn: LegalSection[] = [
     items: [
       "With infrastructure providers that host the application, database, files, or email.",
       "With an AI provider, only for features you enable.",
-      "With Google for Calendar or Classroom if you connect them. Classroom uses an encrypted browser cookie for the connection.",
+      "With Google for Calendar or Classroom if you connect them. Classroom credentials and mobile push tokens are encrypted on the server. Applications, backgrounds, preferences and study drafts sync across devices.",
       "Anyone with a family link can read the categories you select until you revoke it, issue a replacement or seven days pass. Revocation stops new requests and cannot erase copies already seen or saved.",
       "If you enable push, the server stores an encrypted browser subscription and sends generic class and assignment reminders via the browser push service.",
       "With administrators of this deployment, who can see account status, academic profile summaries, activity counts, AI usage statistics, and audit logs. Admin views are designed not to include private files, conversation bodies, or notes.",
@@ -203,7 +203,7 @@ const privacyZh: LegalSection[] = [
     items: [
       "与托管应用、数据库、文件或邮件的基础设施服务商共享。",
       "仅针对你开启的功能，与 AI 服务商共享。",
-      "连接 Google 日历或 Google 课堂后，相关信息与 Google 共享。课堂连接通过加密 Cookie 保存。",
+      "连接 Google 日历或 Google 课堂后，相关信息与 Google 共享。课堂授权和移动推送令牌在服务端加密保存。申请、背景、偏好和学习草稿随账号同步。",
       "持有家长链接的人可读取你选择的类别，直至撤销、重新授权或七天到期。撤销阻止新的读取，无法收回已查看或保存的副本。",
       "开启推送后，服务器加密保存浏览器订阅信息，并通过浏览器推送服务发送不含课程和作业名称的提醒。",
       "与本部署的管理员共享。管理员可查看账户状态、学业资料摘要、活动计数、AI 用量统计和审计日志。管理后台的设计不包含私有文件、对话正文或笔记。",

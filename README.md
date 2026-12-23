@@ -212,6 +212,7 @@ Optional overrides (normally unnecessary): `OSSD_PG_ENGINE=docker|native|pg0|leg
 7. `drizzle/0006_google_calendar_sync.sql` — Google Calendar event links, sync checkpoints and background scheduling
 8. `drizzle/0007_google_login.sql` — Google sign-in identities for local accounts
 9. `drizzle/0008_web_push.sql` — encrypted browser push subscriptions for the reminder worker
+10. `drizzle/0009_mobile_sync.sql` — private mobile credentials, Classroom and sync cursors. See [mobile API and migration guide](docs/mobile-app-handoff.md).
 
 Apply any pending migrations in order. A Supabase CLI local stack (`NEXT_PUBLIC_SUPABASE_URL` on localhost) is also detected as an external Supabase configuration and left untouched. The application uses Supabase Auth, SSR cookie handling and Storage; it does not use Supabase Realtime. Because plain PostgreSQL + pgvector is not a complete Supabase replacement, OSSD Hub never claims a Supabase stack is ready just because PostgreSQL is reachable; for full Supabase features use Supabase CLI + `supabase start`.
 
@@ -249,13 +250,13 @@ Open **AI Learning → Exam prep** to review chapter outlines and generate a moc
 
 ## University applications
 
-The shortlist includes [Waterloo Engineering](https://uwaterloo.ca/engineering/future-students/applying/admission-requirements) and [Toronto Metropolitan Computer Science](https://ouinfo.ca/program/sab/). These are editable examples for Ontario applicants. Review school policies on repeated courses, minimum marks, language equivalents and supplementary applications before relying on an estimate. Enter required codes separated by spaces and alternatives with a slash. Application details, dashboard preferences and Classroom course mappings are local to the current account and browser. Clearing browser data removes them.
+The shortlist includes [Waterloo Engineering](https://uwaterloo.ca/engineering/future-students/applying/admission-requirements) and [Toronto Metropolitan Computer Science](https://ouinfo.ca/program/sab/). These are editable examples for Ontario applicants. Review school policies on repeated courses, minimum marks, language equivalents and supplementary applications before relying on an estimate. Enter required codes separated by spaces and alternatives with a slash. Application details, dashboard preferences and Classroom course mappings sync to the signed-in account. Open the original browser and confirm import before clearing any old data.
 
 ## Google Classroom
 
-Enable the Classroom API for the existing Google OAuth client and register the additional redirect URI `<APP_URL>/api/classroom`. The same environment variables as Google Calendar apply. Classroom asks separately for read access to [courses](https://developers.google.com/workspace/classroom/reference/rest/v1/courses/list), [the student's coursework](https://developers.google.com/workspace/classroom/reference/rest/v1/courses.courseWork/list) and [materials](https://developers.google.com/workspace/classroom/reference/rest/v1/courses.courseWorkMaterials/list). The encrypted refresh token stays in an HTTP-only cookie scoped to this route for up to 30 days.
+Enable the Classroom API for the existing Google OAuth client and register the additional redirect URI `<APP_URL>/api/classroom`. The same environment variables as Google Calendar apply. Classroom asks separately for read access to [courses](https://developers.google.com/workspace/classroom/reference/rest/v1/courses/list), [the student's coursework](https://developers.google.com/workspace/classroom/reference/rest/v1/courses.courseWork/list) and [materials](https://developers.google.com/workspace/classroom/reference/rest/v1/courses.courseWorkMaterials/list). The encrypted refresh token is stored in the server-only mobile_private table. Existing valid account-bound cookies migrate on sign-in.
 
-Connect under **Google Classroom**, map up to 20 courses and choose Sync now or opt into a 15-minute interval while Dashboard is open and visible. Dated work updates assignment titles and deadlines while keeping grades and progress. Undated work and materials import as notes with source links. Attachments stay on Google. Edited note content is preserved. Removing posts on Google or disconnecting this browser leaves previously imported records in place.
+Connect under **Google Classroom**, map up to 20 courses and choose Sync now or opt into a 15-minute interval while Dashboard is open and visible. Dated work updates assignment titles and deadlines while keeping grades and progress. Undated work and materials import as notes with source links. Attachments stay on Google. Edited note content is preserved. Removing posts on Google or disconnecting Classroom leaves previously imported records in place.
 
 ## Student tools
 

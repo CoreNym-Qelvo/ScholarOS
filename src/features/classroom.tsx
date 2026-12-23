@@ -58,9 +58,8 @@ export default function Classroom(){
         show(t("Changes","更新")+" · "+r.assignments+t(" assignments"," 项作业")+" / "+r.notes+t(" notes"," 条笔记"));
       }else{
         const r=await api<{url:string}>("classroom",{action},"POST",user.id);
-        save(defaults);
         if(action==="start")location.assign(r.url);
-        else setCourses(undefined);
+        else {save(defaults);setCourses(undefined);}
       }
     }catch(e){show((e as Error).message);}
     finally{setBusy(false);}
@@ -86,7 +85,7 @@ export default function Classroom(){
         <label><input type="checkbox" checked={settings.auto} onChange={e=>save({...settings,auto:e.target.checked})}/> {t("Sync every 15 minutes while Dashboard is visible","首页打开并可见时每 15 分钟同步")}</label>
         <button className="btn primary" disabled={busy||!Object.keys(settings.map).length} onClick={()=>act("sync")}>{t("Sync now","立即同步")}</button>
       </>}
-      <button className="btn" disabled={busy} onClick={()=>act(courses?"disconnect":"start")}>{courses?t("Disconnect this browser","断开此浏览器"):t("Connect Classroom","连接 Google 课堂")}</button>
+      <button className="btn" disabled={busy} onClick={()=>act(courses?"disconnect":"start")}>{courses?t("Disconnect account","断开账号连接"):t("Connect Classroom","连接 Google 课堂")}</button>
       <p role="status">{busy?t("Working…","处理中…"):message}</p>
     </section>
   </div>;

@@ -11,6 +11,7 @@ import {
   difficulties, overdueDays, questionKinds, reviewPriority, studied,
   type GradedQuiz, type MarkedQuestion, type PracticeView, type QuestionKind, type Quiz,
 } from "@/lib/practice";
+import {usePreference} from "../preference";
 import { useHub } from "@/lib/store";
 import { Tabs } from "../academics/shared";
 import { AccessNotice } from "../learning/common";
@@ -114,22 +115,8 @@ function Paper({ quiz, run, busy, draftKey }: { quiz: Quiz; draftKey: string } &
   const { t, ask } = useHub();
   const { title, difficulty, kind, answer } = useQuizLabels();
   const enabled = useAIEnabled();
-  const [responses, setResponses] = useState<Record<string, string>>(() => {
-    try {
-      const draft = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
-      if (draft?.quizId === quiz.id) {
-        return Object.fromEntries(quiz.questions.map(q => {
-          const saved = draft.responses?.[q.id];
-          return [q.id, typeof saved === "string" && (!q.options.length || q.options.includes(saved)) ? saved : ""];
-        }));
-      }
-    } catch { /* Storage is optional in private browsing. */ }
-    return {};
-  });
-  useEffect(() => {
-    try { sessionStorage.setItem(draftKey, JSON.stringify({ quizId: quiz.id, responses })); }
-    catch { /* Keep answers in memory when tab storage is disabled. */ }
-  }, [draftKey, quiz.id, responses]);
+  const [draft,saveDraft]=usePreference<{quizId:string;responses:Record<string,string>}|null>(draftKey,null);
+  const responses=draft?.quizId===quiz.id?draft.responses:{};
   const answered = quiz.questions.filter(q => responses[q.id]?.trim()).length;
   const needsAI = quiz.questions.some(q => q.kind === "short");
   return <form className="stack practice-paper" onSubmit={e => {
@@ -145,7 +132,7 @@ function Paper({ quiz, run, busy, draftKey }: { quiz: Quiz; draftKey: string } &
     <progress className="learn-progress" max={quiz.questions.length} value={answered} aria-label={t("Quiz progress", "答题进度")} />
     {quiz.questions.map((q, i) => {
       const value = responses[q.id] || "";
-      const update = (next: string) => setResponses(current => ({ ...current, [q.id]: next }));
+      const update = (next: string) => saveDraft({quizId:quiz.id,responses:{...responses,[q.id]:next}});
       return <fieldset key={q.id} className="practice-question" disabled={busy}>
         <legend><small>{i + 1} · {kind[q.kind]}</small><strong>{q.prompt}</strong></legend>
         {q.options.length ? <div className="practice-options">
@@ -329,7 +316,7 @@ function Review({ practice, concepts, start, open, onSource, disabled }: ReviewP
 }
 
 export function Practice({ tab, courseId, concepts, practice, onSource, onUpdate }: Props) {
-  const { t, user } = useHub();
+  const { t } = useHub();
   const enabled = useAIEnabled();
   const request = useCourseRequest(courseId);
   const [busy, setBusy] = useState("");
@@ -338,13 +325,11 @@ export function Practice({ tab, courseId, concepts, practice, onSource, onUpdate
   const [taking, setTaking] = useState(false);
   const [history, setHistory] = useState(false);
   const { active } = practice;
-  const draftKey = `practice:${user.id}:${courseId}`;
+  const draftKey = `practice:${courseId}`;
+  const [,clearDraft]=usePreference(draftKey,null);
   const result = practice.history.find(quiz => quiz.id === opened);
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!active) {
-      try { sessionStorage.removeItem(draftKey); } catch { /* Optional draft storage. */ }
-    }
     if ((result || taking) && container.current && container.current.getBoundingClientRect().top < 70) {
       container.current.scrollIntoView({ block: "start" });
     }
@@ -355,6 +340,7 @@ export function Practice({ tab, courseId, concepts, practice, onSource, onUpdate
     setBusy(input.action);
     try {
       await request("practice", { input });
+      if(input.action==="discard"||input.action==="submit")clearDraft(null);
       await onUpdate();
       open(input.action === "submit" && active ? active.id : "");
       setTaking(input.action === "generate" || input.action === "review");

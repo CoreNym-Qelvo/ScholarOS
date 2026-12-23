@@ -111,7 +111,7 @@ async function encode(password: string) {
   return `${salt}:${(await derive(password, salt)).toString("hex")}`;
 }
 
-async function signIn(commit: (session: LocalSession) => Promise<void>) {
+export async function signIn(commit: (session: LocalSession) => Promise<void>) {
   const jar = await cookies();
   const previous = jar.get(SESSION)?.value;
   const raw = random();
