@@ -99,6 +99,7 @@ export function sourceLabel(t: Translate, source: AssessmentSource) {
     case "manual": return t("Manual entry", "手动录入");
     case "assignment": return t("Assignments", "作业模块");
     case "grade": return t("Gradebook", "成绩册");
+    case "mock_exam": return t("AI mock exam", "AI 模拟考");
     default: return t("Quiz Center", "测试中心");
   }
 }
@@ -262,4 +263,3 @@ export function hasCurrentData(state: State, assessments: { courseId: string; st
   const active = new Set(state.courses.filter(course => course.status !== "Dropped").map(course => course.id));
   return assessments.some(item => active.has(item.courseId) && item.status === "graded" && item.score !== null);
 }
-

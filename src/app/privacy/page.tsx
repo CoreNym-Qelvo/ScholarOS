@@ -5,7 +5,13 @@ import { legalTitles } from "@/lib/legal";
 type Props = { searchParams: Promise<{ lang?: string }> };
 
 export async function generateMetadata({ searchParams }: Props) {
-  return { title: legalTitles.privacy[await requestLocale((await searchParams).lang)] };
+  const locale = await requestLocale((await searchParams).lang);
+  return {
+    title: { absolute: "ScholarOS " + legalTitles.privacy[locale] },
+    description: locale === "zh" ? "ScholarOS 如何收集、使用、共享、存储和删除 Google 用户数据及学习记录。" :
+      "How ScholarOS accesses, uses, shares, protects and deletes Google Account, Calendar, Classroom and student data.",
+    alternates: { canonical: "https://scholaros.thisiswang.me/privacy?lang=" + locale },
+  };
 }
 
 export default async function Privacy({ searchParams }: Props) {

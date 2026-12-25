@@ -172,6 +172,8 @@ export function AssignmentDetail({ id }: { id: string }) {
   return <div className="acad stack">
     {back}
     <PageHeader title={item.title} subtitle={term(t,item.type)}>
+      {["Exam","Quiz"].includes(item.type) && <Link className="btn" href={"/ai-learning?tab=exam&course="+item.courseId}>{t("Mock exam","模拟考试")}</Link>}
+      <Link className="btn" href={"/calendar?agent=work&course="+item.courseId}>{t("Plan coursework","安排课程作业")}</Link>
       <button className="btn" onClick={() => open("assignment",{id})}><Pencil size={15}/>{t("Edit","编辑")}</button>
       {item.status !== "Graded" && <button className="btn primary" onClick={() =>
         void save("assignments",{id,status:isDone(item) ? "In Progress" : "Submitted"}).catch(() => {})}>

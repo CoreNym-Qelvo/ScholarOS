@@ -1,0 +1,26 @@
+.page a {
+  text-underline-offset: 4px;
+}
+
+.details {
+  border-block: 1px solid var(--line);
+  padding: 32px 0;
+}
+
+.details h2 {
+  font-size: 23px;
+  letter-spacing: -.03em;
+}
+
+.details h2 + p {
+  margin-top: 12px;
+}
+
+.details p + h2 {
+  margin-top: 30px;
+}
+
+.details a {
+  color: var(--lilac);
+  overflow-wrap: anywhere;
+}

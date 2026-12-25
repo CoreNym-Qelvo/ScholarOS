@@ -2,6 +2,7 @@ import {binding,device,exchange,mobileRedirect,unregister} from "@/server/mobile
 import {replaceValue,checkShared,settings,Conflict,delta} from "@/server/mobile-sync";
 import {signIn} from "@/server/auth";
 import {googleLoginAvailable} from "@/server/google-login";
+import {googleNativeAvailable,googleNativeLogin} from "@/server/google-native";
 import { z } from "zod";
 import { activities, byDate, heatmapRange, levelFor, summarize } from "@/lib/metrics";
 import { today } from "@/lib/dates";
@@ -59,6 +60,9 @@ async function handle(request: Request, route: Route) {
       try { return redirect(await startGoogleLogin(url.searchParams.get("lang") ?? undefined)); }
       catch { return redirect("/login?google=unavailable"); }
     }
+    if (method === "POST" && arg === "google-native") {
+      return json(await googleNativeLogin(await readBody(request)));
+    }
     if (method === "GET" && arg === "google-callback") {
       try { return redirect(await finishGoogleLogin(url)); }
       catch { return redirect("/login?google=failed"); }
@@ -88,7 +92,8 @@ async function handle(request: Request, route: Route) {
   if(section==="me"&&!arg&&method==="GET"){
     const {profile}=await getState(user);
     return json({userId:user.id,guest:user.guest,locale:profile.locale,features:{
-      mobileOAuth:!!mobileRedirect()&&googleLoginAvailable(),deviceRegistration:true,sync:true,aiEnabled:profile.aiEnabled
+      mobileOAuth:!!mobileRedirect()&&googleLoginAvailable(),deviceRegistration:true,sync:true,aiEnabled:profile.aiEnabled,
+      googleNative:googleNativeAvailable()
     }});
   }
   if(section==="devices"&&arg)return device(request,user,arg);

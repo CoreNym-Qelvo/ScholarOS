@@ -71,6 +71,13 @@
       "when": 1735689609000,
       "tag": "0009_mobile_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1735689610000,
+      "tag": "0010_assessment_sources",
+      "breakpoints": true
     }
   ]
 }

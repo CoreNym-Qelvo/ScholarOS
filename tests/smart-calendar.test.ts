@@ -115,7 +115,7 @@ test("calendar estimates respect AI opt-in, Google copies reconcile and reminder
       assert.deepEqual(context.availability, availability);
       assert.ok(context.tasks.some((task: { difficulty: string; due: string }) => task.difficulty === "High" && task.due));
       const estimates = context.tasks.map((task: { key: string }) => ({ key: task.key, minutes: 180 }));
-      return Response.json({ choices: [{ message: { content: JSON.stringify({ estimates }) } }] });
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ estimates, ...(context.goal && {steps:[{key:context.goal==="invalid"?"unknown":estimates[0].key, action:"Practice one problem"}]}) }) } }] });
     }
     if (url.hostname === "oauth2.googleapis.com") return Response.json({ access_token: "fake" });
     if (url.hostname === "api.resend.com") {
@@ -169,6 +169,12 @@ test("calendar estimates respect AI opt-in, Google copies reconcile and reminder
   await writeState(user, "test", state => { state.profile.aiEnabled = true; });
   const aiPreview = await previewStudy(user, { availability, ai: true }, new AbortController().signal);
   assert.equal(aiRequests, 1);
+  const agentInput = {availability,ai:true,goal:"Practice math",focus:{area:"exam"}};
+  const agent = await previewStudy(user,agentInput,new AbortController().signal);
+  assert.deepEqual(agent.steps.map(s=>s.title),["Math exam"]);
+  assert.deepEqual(agent.focus.priority,agent.steps.map(s=>s.key));
+  assert.ok(agent.remaining.every(task=>task.title==="Math exam"));
+  await assert.rejects(previewStudy(user,{...agentInput,goal:"invalid"},new AbortController().signal));
   assert.equal(aiPreview.remaining.find(task => task.title === "Math exam")?.minutes, 60);
 
   const sync = () => syncGoogle(user, new AbortController().signal);
@@ -256,4 +262,19 @@ test("calendar estimates respect AI opt-in, Google copies reconcile and reminder
   await sync();
   await sync();
   assert.equal([...remote.values()].filter(e => e.status !== "cancelled" && e.summary === "MHF4U · Graded assignment").length,1);
+
+  const upcoming = {...schemas.assignments.parse({
+    title:"Functions exam",courseId:course.id,difficulty:"High",type:"Exam",dueDate:"2026-03-13T20:00:00Z",
+  }), ...metadata()};
+  await writeState(user,"test",state=>{state.assignments.push(upcoming);});
+  const scoped = await previewStudy(user,{...agentInput,focus:{area:"exam",courseId:course.id}},new AbortController().signal);
+  assert.ok(scoped.blocks.length);
+  assert.ok(scoped.blocks.every(b=>b.sourceKey==="assignment:"+upcoming.id));
+  const payload = {...scoped,count:scoped.blocks.length};
+  await assert.rejects(applyStudy(user,{...payload,steps:[{...scoped.steps[0],action:"Changed"}]}),{status:409});
+  await applyStudy(user,payload);
+  await applyStudy(user,payload);
+  const saved = (await getState(user)).plans.filter(p=>p.sourceKey==="assignment:"+upcoming.id);
+  assert.equal(saved.length,scoped.blocks.length);
+  assert.equal(saved.filter(p=>p.description==="AI · Practice one problem").length,1);
 });

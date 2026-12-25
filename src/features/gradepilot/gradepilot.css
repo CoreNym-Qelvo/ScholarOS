@@ -382,6 +382,46 @@
 .gp-sync-meta { color: var(--muted); font-size: 11.5px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .gp-sync > .actions { justify-content: flex-end; flex-wrap: wrap; }
 
+/* ------------------------------ assessment core ------------------------------ */
+.gp-core-course-list { display: grid; gap: 14px; }
+.gp-core-course { display: grid; gap: 14px; }
+.gp-core-course-head { align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.gp-core-course-head h3 { margin-top: 4px; font-size: 18px; line-height: 1.3; }
+.gp-core-course-head p { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.gp-core-course-scores { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
+.gp-core-course-scores > div { display: flex; flex-direction: column; gap: 2px; min-width: 72px; }
+.gp-core-course-scores small { color: var(--muted); font-size: 10.5px; }
+.gp-core-course-scores strong { font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.gp-core-course-scores > div:first-child strong { color: var(--accent); }
+.gp-core-unsynced { color: var(--peach); }
+.gp-core-review { color: var(--red); }
+.gp-core-table { min-width: 760px; }
+.gp-core-table td { white-space: nowrap; }
+.gp-core-table td:first-child { min-width: 250px; white-space: normal; }
+.gp-core-name { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.gp-core-name strong { font-weight: 560; line-height: 1.4; }
+.gp-core-cell { display: inline-grid; gap: 1px; }
+.gp-core-cell strong { font-variant-numeric: tabular-nums; }
+.gp-core-cell small { color: var(--muted); font-size: 11px; }
+.gp-core-date, .gp-core-weight { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gp-core-excluded summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.gp-core-excluded-list { display: grid; gap: 6px; max-height: 260px; margin-top: 9px; overflow: auto; }
+.gp-core-excluded-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+}
+.gp-core-excluded-row > span { display: grid; gap: 3px; min-width: 0; }
+.gp-core-excluded-row strong { font-size: 12.5px; font-weight: 550; }
+.gp-core-excluded-row small { color: var(--muted); font-size: 11px; }
+.gp-core-sync-prompt {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px;
+  background: color-mix(in srgb, var(--peach) 6%, var(--surface));
+}
+.gp-core-sync-prompt small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.gp-core-loading { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.gp-core-loading .loading { min-height: 20px; }
+
 /* --------------------------------- dashboard -------------------------------- */
 .gp-dash { gap: 12px; }
 .gp-dash > .between { align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -466,11 +506,25 @@
   .gp-phase-grid { grid-template-columns: minmax(0, 1fr); }
   .gp-calc-row { grid-template-columns: minmax(0, 1fr) auto auto; }
   .gp-calc-row > strong { grid-column: 2 / -1; justify-self: end; }
+  .gp-core-course-scores { width: 100%; justify-content: space-between; gap: 10px; }
+  .gp-core-course-scores > div { flex: 1; }
+  .gp-core-course-scores strong { font-size: 20px; }
 }
 
 @media (max-width: 700px) {
   .gp-root > .page-heading > .actions { display: none; }
   .gp-tabs { width: 100%; align-self: stretch; }
+  .gp-core-table { min-width: 0; }
+  .gp-core-table thead { display: none; }
+  .gp-core-table, .gp-core-table tbody, .gp-core-table tr, .gp-core-table td { display: block; width: 100%; }
+  .gp-core-table tr { padding: 12px 0; border-top: 1px solid var(--line); }
+  .gp-core-table tr:first-child { border-top: 0; }
+  .gp-core-table td { display: flex; align-items: baseline; gap: 8px; border: 0; padding: 4px 0; white-space: normal; }
+  .gp-core-table td:first-child { min-width: 0; margin-bottom: 4px; }
+  .gp-core-table td[data-label]::before {
+    content: attr(data-label) ":"; flex: 0 0 82px; color: var(--muted); font-size: 11px;
+  }
+  .gp-core-table td > * { min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

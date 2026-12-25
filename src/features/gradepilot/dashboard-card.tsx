@@ -98,6 +98,7 @@ export function GradePilotDashboard() {
             </div>}
             {phase.change !== null && <p className="subtle gp-dash-note"><ChartNoAxesCombined size={14} />{t("Recent assessments are", "最近考核相对较早阶段")} {formatPercent(phase.recentAverage)} {t("versus", "对比")} {formatPercent(phase.earlierAverage)} ({phase.change > 0 ? "+" : ""}{formatPoints(phase.change)} {t("pts", "分")}{phase.change > 0 ? "" : ""}).</p>}
             <div className="row gp-dash-links">
+              {risks[0] && <Link href={"/calendar?agent=plan&course="+risks[0].course.id} className="btn small">{t("Plan study","安排学习")} · {risks[0].course.code}</Link>}
               <Link href="/gradepilot/calculator" className="btn small"><Sparkles size={14} />{t("Open calculator", "打开计算器")}</Link>
               <Link href="/gradepilot/courses" className="btn small"><BookOpen size={14} />{t("My Grades", "我的成绩")}</Link>
             </div>

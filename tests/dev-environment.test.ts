@@ -306,7 +306,7 @@ test("Drizzle migration manifest lists only numbered SQL migrations", () => {
   const files = readMigrationFiles();
   assert.deepEqual(files.map(file => file.tag), [
     "0000_ossd", "0001_course_templates", "0002_ai_learning", "0003_gradepilot", "0004_admin_ai", "0005_smart_calendar",
-    "0006_google_calendar_sync", "0007_google_login", "0008_web_push", "0009_mobile_sync",
+    "0006_google_calendar_sync", "0007_google_login", "0008_web_push", "0009_mobile_sync", "0010_assessment_sources",
   ]);
   for (const file of files) {
     assert.match(file.checksum, /^[a-f0-9]{64}$/);

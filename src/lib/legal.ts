@@ -17,14 +17,14 @@ const privacyEn: LegalSection[] = [
     title: "1. Who this policy covers",
     paragraphs: [
       `This Privacy Policy explains how ${appName} handles personal information when you use this website and workspace. ${appName} is a high-school academic workspace for courses, assignments, grades, calendars, study tracking, notes, files, graduation progress, GradePilot, and optional AI learning tools.`,
-      "The operator of this deployment is responsible for running the service. If you use a school, family, or self-hosted copy, that operator controls the servers, databases, and any third-party accounts connected to it.",
+      "This policy covers the ScholarOS website at https://scholaros.thisiswang.me and the ScholarOS iPhone app when it connects to this server. For help with your data, contact ScholarOS at dannio.nex@hotmail.com.",
     ],
   },
   {
     title: "2. Information we collect",
     paragraphs: ["We collect information you provide and information created while you use the workspace."],
     items: [
-      "Account details: email address, password (stored as a hash in local mode, or by the hosted authentication provider), display name, first and last name, date of birth, age at registration, and school enrollment date.",
+      "Account details: email address, password hash for email registration, display name, first and last name, date of birth, age at registration, and school enrollment date.",
       "Google sign-in details, if you choose Google: the Google account identifier and verified email. ScholarOS does not copy the Google account name into your profile; you enter your own name during registration.",
       "Profile and preferences: avatar, time zone, language, theme, reminder settings, and academic profile details such as school name, school type, school website, program, current grade, expected graduation date, and study goals.",
       "Academic records you enter: courses, assignments, grades, calendar events, study sessions, plans, notes, graduation records, GradePilot assessments, goals, and related history.",
@@ -37,7 +37,7 @@ const privacyEn: LegalSection[] = [
   {
     title: "3. Guest access",
     paragraphs: [
-      "Local deployments may offer guest access. Guest workspaces store the same kinds of academic records on the server for that guest session. Guest data is not tied to an email account. Register before signing out if you want to keep that work.",
+      "Guest mode stores your academic records on the ScholarOS server without an email address. Signing out can leave you unable to access or delete those records. Before signing out, register to keep your work or delete your guest account in Settings.",
     ],
   },
   {
@@ -62,31 +62,67 @@ const privacyEn: LegalSection[] = [
     ],
   },
   {
-    title: "6. Google Calendar",
+    title: "6. Google user data access and use",
     paragraphs: [
-      "If you connect Google Calendar, ScholarOS requests access needed to create and sync a dedicated ScholarOS calendar. Event titles, times, and related details may be sent to Google. You can disconnect the calendar from Calendar settings. Google’s privacy policy applies to data stored in your Google account.",
+      "Sign in with Google uses OpenID Connect (openid and email). We read your Google account identifier and verified email to locate, create or link your ScholarOS account and authenticate you. We retain this link until account deletion. You can also register with email without granting Google access.",
+      "Google Calendar. Web sign-in also requests calendar.app.created so we can create a dedicated ScholarOS calendar and read, add, update and remove its events. We exchange event IDs, titles, dates, times and descriptions with Google to synchronize your schedule and deadlines. We store the calendar ID, event mappings, sync status and changes imported into your workspace. This permission does not give us access to your primary calendar.",
+      "Google Classroom. When you connect Classroom separately, we request read-only access to list active courses (classroom.courses.readonly), read your coursework (classroom.coursework.me.readonly) and read course materials (classroom.courseworkmaterials.readonly). You choose which courses to match. We use identifiers, titles, descriptions, due dates and Classroom links to create or update assignments and notes. We do not modify Classroom or request Google Drive access.",
+    ],
+  },
+  {
+    title: "6.1 Google OAuth permissions",
+    paragraphs: ["Each permission sets a limit on access. The Google consent screen shows which permissions apply to your sign-in or connection. Here is what ScholarOS does with each one."],
+    items: [
+      "calendar.app.created — Create secondary Google calendars and view, create, change and delete events on calendars created by this app. ScholarOS uses this access to keep your dedicated calendar and academic deadlines in sync.",
+      "classroom.courses.readonly — View your Google Classroom courses. We read active course names and IDs so you can match a class to a ScholarOS course.",
+      "classroom.student-submissions.me.readonly — Allows viewing your own Google Classroom coursework, submissions and grades. The current web importer reads assignment details through the coursework permission below. It does not fetch student submissions, import grades or change marks.",
+      "userinfo.email — Read your primary Google Account email address and verification status. We store the verified address to identify and link your account and prevent duplicate registrations.",
+      "userinfo.profile — View basic profile details, including information you have made public. During native mobile registration, Google may supply a display name, given and family names and photo URL. We return these to the app for profile confirmation. We store the name you submit and do not automatically save the Google photo. Web sign-in does not request this additional scope.",
+      "openid — Associate your sign-in with your Google identity. We store the unique Google subject identifier to recognize your account on future visits.",
+      "classroom.coursework.me.readonly — Read coursework assigned to you. We import titles, descriptions, links and deadlines from the courses you select so you can track assignments.",
+      "classroom.courseworkmaterials.readonly — Read course material posts. We use their titles, descriptions and links to organize study notes. We do not download attached Drive files.",
+    ],
+  },
+  {
+    title: "6.2 Google data storage and protection",
+    paragraphs: [
+      "At scholaros.thisiswang.me, HTTPS protects transfers. We store records in PostgreSQL on the application server, with account-level access controls. We encrypt refresh tokens at rest to allow sync without repeated sign-in. Access tokens are used for Google API requests. We keep the sync credentials while connected. The server stores uploaded files outside the public website.",
+    ],
+  },
+  {
+    title: "6.3 Google data sharing and Limited Use",
+    paragraphs: [
+      "ScholarOS follows the Google API Services User Data Policy, including its Limited Use requirements. We use Google data to provide the features described here. Hosting and network providers process data to run the service. Imported records can appear in calendar sync or family views you enable. If you authorize AI processing and include imported content such as a Classroom note in a study request, the configured provider may receive that content to answer it. Google credentials are never included in AI requests.",
+      "We do not sell Google data, use it for ads, credit decisions or training general-purpose AI models, or use Google APIs to create or distribute non-consensual intimate imagery. We restrict human access to Google data to cases where you consent to specific assistance, security investigations or legal obligations.",
+    ],
+  },
+  {
+    title: "6.4 Google data retention and deletion",
+    paragraphs: [
+      "We keep the Google account ID and verified email while your ScholarOS account exists. We retain imported Classroom notes, assignments and synced events until you delete the records or your account. Disconnecting stops future synchronization.",
+      "Disconnect Calendar in Calendar settings and Classroom in its connection panel to stop sync and remove the stored credentials. You can also revoke ScholarOS access in your Google Account. Revocation alone does not erase imported copies. Delete individual notes, assignments or events in ScholarOS, or use Settings → Profile → Delete account to remove your account, Google identity link, tokens and associated records. The original Classroom content and existing copies in Google Calendar remain under your Google account controls. For help, email dannio.nex@hotmail.com.",
     ],
   },
   {
     title: "7. Cookies",
     paragraphs: [
-      "The service uses cookies that are needed to operate the site: a session cookie to keep you signed in, a language cookie to remember English or Chinese, and, on hosted deployments, authentication cookies from the sign-in provider. Google Calendar connection may also set a short-lived security cookie during sign-in to Google.",
+      "We use a session cookie for up to 30 days and remember your language choice for up to one year. Google web sign-in uses a 10-minute security cookie to validate the return from Google. If registration is incomplete, an encrypted cookie can hold the pending Google identity and calendar authorization for up to 30 minutes.",
     ],
   },
   {
-    title: "8. Storage and security",
+    title: "8. Data storage and protection",
     paragraphs: [
-      "Depending on the deployment, data is stored in a local database and private file storage, or in a hosted database and private storage such as Supabase. Files stay in private storage. Access is limited to the signed-in owner, with additional server-side ownership checks.",
+      "ScholarOS stores account and academic records in PostgreSQL. The server checks workspace ownership and applies database access policies. Uploaded files are kept in private server storage. The iPhone app uses the device Keychain for session credentials and can keep an encrypted workspace cache for offline viewing.",
       "Passwords are not stored in plain text. Provider API keys and Google refresh tokens are encrypted at rest. No method of storage or transmission is completely secure, and the operator should keep the server, backups, and secrets protected.",
     ],
   },
   {
-    title: "9. Sharing",
+    title: "9. Data sharing and third parties",
     paragraphs: [
       "We do not sell personal information. Information is shared only as needed to run the service:",
     ],
     items: [
-      "With infrastructure providers that host the application, database, files, or email.",
+      "Cloudflare routes and protects HTTPS traffic and processes network details such as IP addresses and request information. Our server host provides the infrastructure for the application, database and private files.",
       "With an AI provider, only for features you enable.",
       "With Google for Calendar or Classroom if you connect them. Classroom credentials and mobile push tokens are encrypted on the server. Applications, backgrounds, preferences and study drafts sync across devices.",
       "Anyone with a family link can read the categories you select until you revoke it, issue a replacement or seven days pass. Revocation stops new requests and cannot erase copies already seen or saved.",
@@ -96,7 +132,7 @@ const privacyEn: LegalSection[] = [
     ],
   },
   {
-    title: "10. Retention and deletion",
+    title: "10. Data retention and deletion",
     paragraphs: [
       "Workspace data is kept while your account exists so the service can continue to show your records. You can delete individual courses, files, notes, and other records in the app.",
       "You can permanently delete your account from Settings → Profile. Deletion removes the account, files, and learning records associated with that account. Guest data can be lost when the guest session ends.",
@@ -118,13 +154,13 @@ const privacyEn: LegalSection[] = [
   {
     title: "13. Changes",
     paragraphs: [
-      "We may update this policy when the service or its data practices change. The date at the top of this page shows the latest revision. Continued use of the service after an update means you accept the revised policy.",
+      "We publish changes here with a revised date. If a new feature requires additional Google access, we explain the purpose and request permission before accessing that data.",
     ],
   },
   {
     title: "14. Contact",
     paragraphs: [
-      "For privacy questions, contact the operator of this ScholarOS deployment. If you are using a school or self-hosted copy, contact that operator rather than a third party.",
+      "Email dannio.nex@hotmail.com to request access, correction or deletion, or to report misuse. Identify the ScholarOS account and the request. Never send a password or Google token. We may need to confirm account ownership before making changes.",
     ],
   },
 ];
@@ -134,14 +170,14 @@ const privacyZh: LegalSection[] = [
     title: "1. 适用范围",
     paragraphs: [
       `本隐私协议说明你使用本网站和工作区时，${appName} 如何处理个人信息。${appName} 是面向高中学习的学业工作区，用于管理课程、作业、成绩、日历、学习计时、笔记、资料、毕业进度、GradePilot，以及可选的 AI 学习功能。`,
-      "本部署的运营者负责运行服务。如果你使用的是学校、家庭或自行部署的版本，服务器、数据库以及接入的第三方账户均由该运营者控制。",
+      "本政策适用于 https://scholaros.thisiswang.me 网站和连接该服务器的 ScholarOS iPhone 应用。如需数据相关协助，请联系 ScholarOS，邮箱为 dannio.nex@hotmail.com。",
     ],
   },
   {
     title: "2. 我们收集的信息",
     paragraphs: ["我们会收集你主动提供的信息，以及你在使用工作区过程中产生的信息。"],
     items: [
-      "账户信息：邮箱、密码（本地模式以哈希保存，云端部署由托管认证服务保存）、昵称、姓名、出生日期、注册时的年龄和入学日期。",
+      "账户信息：邮箱、邮箱注册时的密码哈希、昵称、姓名、出生日期、注册时的年龄和入学日期。",
       "如你选择谷歌登录：谷歌账户标识和已验证邮箱。ScholarOS 不会把谷歌账户上的名字写入资料；注册时需要你自己填写姓名。",
       "资料与偏好：头像、时区、语言、主题、提醒设置，以及学校名称、学校类型、学校网站、课程体系、当前年级、预计毕业日期和学习目标等学业资料。",
       "你录入的学业记录：课程、作业、成绩、日程、学习计时、计划、笔记、毕业记录、GradePilot 考核与目标及相关历史。",
@@ -154,7 +190,7 @@ const privacyZh: LegalSection[] = [
   {
     title: "3. 访客使用",
     paragraphs: [
-      "本地部署可能提供访客入口。访客工作区会在服务器上保存同类学业记录。访客数据不绑定邮箱账户。如需保留这些记录，请在退出前注册账户。",
+      "访客模式下，学业数据保存在 ScholarOS 服务器上，不绑定邮箱。退出后你可能无法再次访问或删除这些记录。退出前，请注册账户保留数据，或在设置中删除访客账户。",
     ],
   },
   {
@@ -179,21 +215,57 @@ const privacyZh: LegalSection[] = [
     ],
   },
   {
-    title: "6. Google 日历",
+    title: "6. Google 用户数据的访问和用途",
     paragraphs: [
-      "如果你连接 Google 日历，ScholarOS 会申请创建并同步专用 ScholarOS 日历所需的权限。日程标题、时间和相关详情可能发送给 Google。你可以在日历设置中断开连接。存储在 Google 账户中的数据适用 Google 的隐私政策。",
+      "Google 登录使用 OpenID Connect（openid 和 email）。我们读取 Google 账户标识和经验证的邮箱，用于识别、创建、关联和验证 ScholarOS 账户。关联保留至账户删除。你也可以使用邮箱注册，无需授权 Google。",
+      "网页版 Google 登录同时申请 calendar.app.created 权限，用于创建 ScholarOS 专用日历，读取、新增、更新和删除其中的日程。我们与 Google 交换日程标识、标题、日期、时间和说明，以同步课表和截止日期。我们保存日历标识、日程对应关系、同步状态和导入工作区的变更。此权限无法访问你的主日历。",
+      "Google Classroom 需另行连接。我们以只读方式列出在读课程（classroom.courses.readonly）、读取你的课程作业（classroom.coursework.me.readonly）和课程材料（classroom.courseworkmaterials.readonly）。你选择匹配的课程后，我们使用标识、标题、说明、截止日期和课堂链接创建或更新作业与笔记。我们不会修改 Google 课堂或申请 Google 云端硬盘权限。",
+    ],
+  },
+  {
+    title: "6.1 Google OAuth 权限明细",
+    paragraphs: ["每项权限限定了应用可以访问的数据范围。登录或连接服务时，请以 Google 授权页面显示的权限为准。以下说明 ScholarOS 如何使用各项权限。"],
+    items: [
+      "calendar.app.created — 创建 Google 辅助日历，并在本应用创建的日历中查看、创建、更改和删除活动，用于同步专用日历中的学业日程与截止日期。",
+      "classroom.courses.readonly — 查看你加入的 Google 课堂学习班。我们读取在读课程名称和标识，供你将学习班与 ScholarOS 课程匹配。",
+      "classroom.student-submissions.me.readonly — 此权限允许查看你本人的课堂作业、提交记录和成绩。当前网页导入功能通过下方的课程作业权限读取作业信息，不获取学生提交内容，不导入或修改成绩。",
+      "userinfo.email — 查看 Google 账户的主电子邮件地址及其验证状态。我们保存已验证的邮箱，用于识别和关联账户，避免重复注册。",
+      "userinfo.profile — 查看基本个人资料，包括你已公开的信息。移动端原生注册时，Google 可能提供显示名称、姓、名和头像网址。我们将这些信息返回客户端供你确认，保存你提交的姓名，不自动保存 Google 头像。网页登录不额外申请此权限。",
+      "openid — 将本次登录与你在 Google 的身份关联。我们保存 Google 提供的唯一用户标识，方便下次登录时识别账户。",
+      "classroom.coursework.me.readonly — 只读访问分配给你的课程作业，从选定的课程中导入标题、说明、链接和截止时间，便于跟进作业。",
+      "classroom.courseworkmaterials.readonly — 只读访问课程材料帖子，使用标题、说明和链接整理学习笔记，不下载附带的云端硬盘文件。",
+    ],
+  },
+  {
+    title: "6.2 Google 数据存储与保护",
+    paragraphs: [
+      "scholaros.thisiswang.me 使用 HTTPS 传输数据，记录保存在应用服务器的 PostgreSQL 数据库中，按账户控制访问。刷新令牌加密保存至断开连接，以便持续同步。访问令牌用于请求 Google API。上传文件存放在非公开目录。",
+    ],
+  },
+  {
+    title: "6.3 Google 数据共享与有限使用",
+    paragraphs: [
+      "ScholarOS 遵守 Google API 服务用户数据政策及其有限使用要求。我们仅为上述功能使用 Google 数据。托管和网络服务商为运行服务处理数据。导入的记录可能出现在你开启的日历同步或家庭共享视图中。如果你授权 AI 处理，并在学习请求中包含导入的课堂笔记等内容，配置的服务商可能收到这些内容用于回答。我们不会将 Google 凭据发送给 AI。",
+      "我们不出售 Google 数据，不将其用于广告、信用决策或训练通用 AI 模型，也不使用 Google API 生成或传播未经当事人同意的私密影像。只有在你同意针对特定问题提供协助、调查安全事件或履行法律义务时，才允许人工访问 Google 数据。",
+    ],
+  },
+  {
+    title: "6.4 Google 数据保留与删除",
+    paragraphs: [
+      "只要 ScholarOS 账户存在，我们就保留关联的 Google 账户标识和已验证邮箱。导入的课堂笔记、作业及同步的日程保留至你删除相关记录或账户。断开连接会停止后续同步。",
+      "在日历设置和课堂连接面板分别断开连接，即可停止同步并移除保存的凭据。你也可以在 Google 账户中撤销 ScholarOS 的权限。撤销不会自动删除已导入的副本。你可以逐项删除笔记、作业和日程，或在“设置 → 个人资料 → 删除账户”中删除账户、Google 身份关联、令牌及关联记录。Google 课堂原始内容和 Google 日历中已有的副本仍由你的 Google 账户管理。如需协助，请联系 dannio.nex@hotmail.com。",
     ],
   },
   {
     title: "7. Cookie",
     paragraphs: [
-      "本服务使用维持网站运行所必需的 Cookie：用于保持登录的会话 Cookie、用于记住中英文的语言 Cookie，以及云端部署中登录服务设置的认证 Cookie。连接 Google 日历时，还可能在 Google 登录过程中设置短期安全 Cookie。",
+      "登录会话 Cookie 最长保留 30 天，语言偏好最长保留一年。网页版 Google 登录使用有效期 10 分钟的安全 Cookie 校验回调。注册尚未完成时，加密 Cookie 可暂存待关联的 Google 身份和日历授权，最长 30 分钟。",
     ],
   },
   {
     title: "8. 存储与安全",
     paragraphs: [
-      "根据部署方式，数据会保存在本地数据库和私有文件存储中，或保存在 Supabase 等托管数据库和私有存储中。文件存放于私有存储。访问仅限于已登录的所有者，服务器还会再次校验归属。",
+      "ScholarOS 将账户和学业记录保存在 PostgreSQL 中。服务器校验工作区归属，数据库执行访问控制策略。上传文件保存在服务器私有目录。iPhone 应用通过设备钥匙串保存会话凭据，并可保留加密的工作区缓存供离线查看。",
       "密码不会以明文保存。服务商 API 密钥和 Google 刷新令牌会加密存储。任何存储或传输方式都无法保证绝对安全，运营者应妥善保护服务器、备份和密钥。",
     ],
   },
@@ -201,7 +273,7 @@ const privacyZh: LegalSection[] = [
     title: "9. 信息共享",
     paragraphs: ["我们不会出售个人信息。仅在运行服务所必需时共享信息："],
     items: [
-      "与托管应用、数据库、文件或邮件的基础设施服务商共享。",
+      "Cloudflare 转发和保护 HTTPS 流量，处理 IP 地址和请求信息等网络数据。服务器托管商为应用、数据库及私有文件提供基础设施。",
       "仅针对你开启的功能，与 AI 服务商共享。",
       "连接 Google 日历或 Google 课堂后，相关信息与 Google 共享。课堂授权和移动推送令牌在服务端加密保存。申请、背景、偏好和学习草稿随账号同步。",
       "持有家长链接的人可读取你选择的类别，直至撤销、重新授权或七天到期。撤销阻止新的读取，无法收回已查看或保存的副本。",
@@ -233,13 +305,13 @@ const privacyZh: LegalSection[] = [
   {
     title: "13. 协议更新",
     paragraphs: [
-      "当服务或数据处理方式发生变化时，我们可能更新本协议。页面顶部的日期为最近修订日期。更新后继续使用本服务，即表示你接受修订后的协议。",
+      "政策变更将在此公布并更新日期。新功能需要更多 Google 权限时，我们会在读取相关数据前说明用途并请求授权。",
     ],
   },
   {
     title: "14. 联系方式",
     paragraphs: [
-      "如有隐私问题，请联系本 ScholarOS 部署的运营者。如果你使用的是学校或自行部署的版本，请联系该运营者。",
+      "如需访问、更正、删除数据或举报滥用，请发送邮件至 dannio.nex@hotmail.com，说明 ScholarOS 账户及请求事项。请勿发送密码或 Google 令牌。处理前我们可能需要核实账户归属。",
     ],
   },
 ];
@@ -278,6 +350,7 @@ const termsEn: LegalSection[] = [
     title: "5. Acceptable use",
     paragraphs: ["You agree not to:"],
     items: [
+      "Create, request, edit, store or share intimate imagery of anyone without their consent, including AI-generated images or deepfakes, or use Google APIs for these purposes.",
       "Use the service for unlawful, harmful, or abusive purposes.",
       "Attempt to access another person’s account, files, or records.",
       "Interfere with the service, probe it for vulnerabilities without authorization, or overload it.",
@@ -371,6 +444,7 @@ const termsZh: LegalSection[] = [
     title: "5. 使用规范",
     paragraphs: ["你同意不会："],
     items: [
+      "未经当事人同意制作、请求、编辑、保存或传播其私密影像，包括 AI 生成或深度伪造的影像，或为此使用 Google API。",
       "将本服务用于违法、有害或滥用目的。",
       "试图访问他人的账户、文件或记录。",
       "干扰服务运行、未经授权探测漏洞，或对服务造成过载。",

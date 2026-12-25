@@ -13,6 +13,9 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const tab = (page: Page, name: string) => page.locator(".assistant-tabs").getByRole("button", { name, exact: true });
 
 function providerResponse(body: string) {
+  if (body.includes("original topic-based mock exam")) return { questions: [{
+    prompt:"Which word is a verb?",options:["Run","Blue","Tall","Quiet"],correctIndex:0,explanation:"Run describes an action.",
+  }] };
   if (body.includes("TASK: analyze")) return {
     concepts: [{
       index: 0, kind: "definition", title: "Vector", chapter: "", section: "", detail: quote, quote,
@@ -149,6 +152,18 @@ test("course files stay private until enabled and support grounded learning, a q
     await expect(page.getByText("Exam outline", {exact:true})).toBeVisible();
     await expect(page.locator(".practice strong").filter({hasText:"Vector"}).first()).toBeVisible();
     await expect(button(page, "Generate mock exam")).toBeEnabled();
+    await button(page,"Start adaptive mock").click();
+    await expect(page.locator(".exam-nav")).toContainText("Remaining");
+    await button(page,"Flag question 1").click();
+    await expect(button(page,"Flag question 1")).toHaveAttribute("aria-pressed","true");
+    await page.getByRole("radio",{name:"False"}).check();
+    await page.reload();
+    await expect(page.getByRole("radio",{name:"False"})).toBeChecked();
+    await button(page,"Discard").click();
+    await button(page,"Confirm").click();
+    await page.getByRole("link",{name:/Schedule preparation/}).click();
+    await expect(page.getByRole("dialog").getByLabel("Focus")).toHaveValue("exam");
+    await expect(page.getByRole("dialog").getByLabel("Course")).toHaveValue(physics);
     // The dashboard summarizes saved learning data without calling the AI provider.
     await page.goto("/dashboard");
     const summary = page.locator(".ai-dash");
@@ -174,6 +189,17 @@ test("course files stay private until enabled and support grounded learning, a q
     expect(view.practice.history).toHaveLength(2);
     expect(view.practice.reviews[0]).toMatchObject({ correct: 1, mistakes: 1, interval: 1 });
     expect((await load(english)).practice.history).toHaveLength(0);
+    await tab(page,"Exam prep").click();
+    await page.getByRole("spinbutton",{name:"Questions"}).fill("1");
+    await button(page,"Generate mock exam").click();
+    await page.getByRole("radio",{name:correct}).check();
+    await button(page,"Submit answers").click();
+    await expect(page.getByText("Results by concept")).toBeVisible();
+    await expect(page.locator(".practice-score")).toHaveText("100%");
+    await expect(page.getByText(/Apply what you know/)).toBeVisible();
+    await page.goto(`/ai-learning?course=${physics}&tab=exam`);
+    await button(page,"Quiz history").click();
+    await expect(page.locator(".practice-attempt")).toHaveCount(1);
     await button(page, "简体中文").click();
     await tab(page, "知识树").click();
     await expect(page.locator(".assistant-concept")).toContainText("已掌握");
@@ -192,7 +218,22 @@ test("course files stay private until enabled and support grounded learning, a q
     const removed = await load(physics);
     expect(removed.concepts).toHaveLength(0);
     expect(removed.materials).toHaveLength(0);
-    expect(removed.practice.history).toHaveLength(2);
+    expect(removed.practice.history).toHaveLength(3);
+
+    await page.setViewportSize({width:1280,height:900});
+    expect((await page.request.patch("/api/profile",{data:{locale:"en",aiEnabled:true,aiDocuments:false}})).ok()).toBe(true);
+    await page.goto(`/ai-learning?course=${english}&tab=exam`);
+    await expect(page.getByLabel("Exam topic")).toHaveValue(/English/);
+    await expect(page.getByText("Exam outline",{exact:true})).toHaveCount(0);
+    await page.getByLabel("Multiple choice count").fill("1");
+    await button(page,"Start mock exam").click();
+    await page.getByRole("radio",{name:"Run",exact:true}).check();
+    await button(page,"Submit answers").click();
+    await expect(page.locator(".practice-score")).toHaveText("100%");
+    await expect(page.locator(".practice-feedback")).toContainText("Run describes an action.");
+    const quick = await load(english);
+    expect(quick.practice.history[0].exam?.phase).toBe("topic");
+    expect(quick.practice.reviews).toEqual([]);
   } finally {
     provider.close();
     provider.closeAllConnections();

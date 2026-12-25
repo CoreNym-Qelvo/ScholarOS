@@ -40,6 +40,7 @@ export default function QuickTutor({close,visible}:{close:()=>void;visible:boole
       <button className="icon-btn" aria-label={t("Minimize","最小化")} onClick={close}><X size={18}/></button>
     </div></div>
     <div className="tutor-log stack" ref={log}>
+      <Link className="btn" href="/calendar?agent=plan" onClick={close}>{t("Student Agent · plan my work","学生 Agent · 安排学习任务")} ↗</Link>
       {!messages.length&&!pending&&<p>{t("What are you working on? Ask a question or paste a passage. Your screen stays private.","正在学什么？可以提问或粘贴一段原文。助手不会读取当前屏幕。")}</p>}
       {messages.map(m=><article key={m.id} data-role={m.role}><Prose>{m.content}</Prose></article>)}
       {pending&&<article data-role="user">{pending}</article>}

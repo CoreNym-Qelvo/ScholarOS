@@ -17,6 +17,7 @@ test("GradePilot SQLite store keeps ownership, history, weights, goals, sync pro
   const { saveRecord, deleteRecord } = await import("../src/server/mutations");
   const store = await import("../src/server/gradepilot-store");
   const sync = await import("../src/server/gradepilot-sync");
+  const core = await import("../src/server/assessment-core");
   const { calculateCourseGrade } = await import("../src/lib/gradepilot-engine");
   const { dayKey } = await import("../src/lib/dates");
   const db = sqlite();
@@ -155,6 +156,7 @@ test("GradePilot SQLite store keeps ownership, history, weights, goals, sync pro
   const gradeId = randomUUID();
   const duplicateAssignmentId = randomUUID();
   const attemptId = randomUUID();
+  const mockAttemptId = randomUUID();
   await writeState(syncUser, "sync.setup", state => {
     saveRecord(state, "courses", syncCourse, { code: "ENG4U", name: "English", status: "In Progress", targetGrade: 80 }, true);
     saveRecord(state, "assignments", assignmentId, {
@@ -177,6 +179,10 @@ test("GradePilot SQLite store keeps ownership, history, weights, goals, sync pro
         history: [{
           id: attemptId, createdAt: "2026-02-03T12:00:00.000Z", mode: "quiz", difficulty: "medium",
           extension: false, submittedAt: "2026-02-03T12:00:00.000Z", score: 70, questions: [],
+        }, {
+          id: mockAttemptId, createdAt: "2026-02-04T12:00:00.000Z", mode: "quiz", difficulty: "medium",
+          extension: false, submittedAt: "2026-02-04T12:00:00.000Z", score: 90, questions: [],
+          exam: { minutes: 30, phase: "custom", level: "major", term: "final" },
         }],
         reviews: [],
       },
@@ -195,6 +201,16 @@ test("GradePilot SQLite store keeps ownership, history, weights, goals, sync pro
   assert.equal(quizCandidate.type, "quiz");
   assert.equal(quizCandidate.weight, 0);
   assert.equal(quizCandidate.score, 70);
+  const mockCandidate = preview.candidates.find(item => item.source === "mock_exam" && item.sourceId === mockAttemptId)!;
+  assert.equal(mockCandidate.type, "final");
+  assert.equal(mockCandidate.weight, 0);
+  assert.equal(mockCandidate.score, 90);
+  assert.match(mockCandidate.name, /^AI mock exam · Final exam · /);
+  const assessmentCore = await core.loadAssessmentCore(syncUser);
+  const coreCourse = assessmentCore.courses.find(course => course.course.id === syncCourse)!;
+  assert.ok(coreCourse.records.some(record => record.source === "mock_exam" && record.type === "final" && !record.inGradePilot));
+  assert.ok(coreCourse.excluded.some(record => record.reason === "manual_match"));
+  assert.equal(assessmentCore.totals.mockExamRecords, 1);
   assert.ok(gradeCandidate.duplicateKeys.length === 0);
 
   await assert.rejects(sync.syncApply(syncUser, {

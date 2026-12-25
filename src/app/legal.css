@@ -23,3 +23,6 @@
   .legal-content{padding-bottom:36px}
   .legal-content h1{font-size:25px}
 }
+.legal-content li{overflow-wrap:anywhere}
+.policy-index{display:grid;gap:8px;padding:16px 20px;margin-bottom:30px;border-left:3px solid var(--lilac);background:var(--surface)}
+.legal-content section{scroll-margin-top:24px}

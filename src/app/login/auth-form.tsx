@@ -168,6 +168,7 @@ export default function AuthForm({ mode, local, initialLocale, explicit, guest, 
             {commands[mode]}{(pending === mode || pending === "google-register") ? <LoaderCircle size={16} className="auth-spin" /> : <ArrowRight size={16} />}
           </button>
           {google && !googleEmail && (mode === "login" || mode === "register") && <div className="auth-google">
+            <p className="muted text-xs">{t("Google sign-in requests your email and account ID, plus permission to create and manage the ScholarOS calendar for ongoing schedule sync.", "Google 登录将申请获取邮箱和账户标识，并申请创建和管理 ScholarOS 专用日历的权限，以持续同步日程。")}</p>
             <GoogleLoginButton href={`/api/auth/google?lang=${locale}`} disabled={!!pending}
               label={t("Continue with Google", "使用谷歌登录")}/>
           </div>}

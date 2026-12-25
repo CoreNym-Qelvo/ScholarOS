@@ -1,0 +1,25 @@
+.home {width:min(1060px,90%);margin:auto;padding:30px 0 36px}
+.home header,.home nav,.home footer,.home nav a,.hero aside div {display:flex;align-items:center;gap:20px}
+.home header {justify-content:space-between}
+.home a:hover {text-decoration:underline;text-underline-offset:4px}
+.hero {display:grid;grid-template-columns:1.25fr 1fr;gap:7%;align-items:center;padding:clamp(48px,8vw,108px) 0}
+.hero h1 {font-size:clamp(46px,7vw,82px);line-height:1.1;letter-spacing:-.06em}
+.hero h2 {font-size:clamp(22px,3vw,36px);letter-spacing:-.04em;margin:12px 0;color:var(--lilac)}
+.home p {line-height:1.7;color:var(--muted);font-size:16px;margin-top:12px}
+.hero nav {margin-top:24px;font-weight:600}
+.hero nav a:first-child {background:#6144b1;color:white;border-radius:12px;padding:13px 18px;gap:10px}
+.hero aside {background:#eee9fc;color:#292342;border-radius:26px;padding:clamp(18px,3vw,34px);display:grid;gap:12px;transform:rotate(2deg)}
+.hero aside strong {font-size:18px;margin-bottom:6px}
+.hero aside div {padding:18px 14px;gap:12px;background:white;border-radius:14px;font-weight:550}
+.hero aside svg {color:#7053bd;flex-shrink:0}
+.hero aside div:nth-child(3) svg {color:#198361}
+.hero small {margin-left:auto;white-space:nowrap}
+.google {border-block:1px solid var(--line);padding:32px 0}
+.google h2 {font-size:23px;letter-spacing:-.03em}
+.google b {color:var(--text)}
+.home footer {padding-top:24px;flex-wrap:wrap;font-weight:560}
+@media(max-width:760px){.hero{grid-template-columns:1fr;gap:36px}.hero aside{transform:none}.home footer{gap:14px}}
+.home header,.home nav {flex-wrap:wrap;row-gap:12px}
+.home header nav {margin-left:auto}
+.home header nav a:first-child {color:var(--lilac);font-weight:600}
+.google p+h2 {margin-top:30px}

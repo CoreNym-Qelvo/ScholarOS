@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+Disallow: /dashboard
+Disallow: /family
+Disallow: /student
+
+Sitemap: https://scholaros.thisiswang.me/sitemap.xml

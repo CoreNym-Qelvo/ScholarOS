@@ -29,8 +29,8 @@ export default function LegalPage({ kind, initialLocale, explicit }: {
   const other = kind === "privacy" ? "terms" : "privacy";
   useEffect(() => {
     syncLanguage(locale);
-    document.title = pageTitle(title);
-  }, [locale, title]);
+    document.title = kind === "privacy" ? "ScholarOS " + title : pageTitle(title);
+  }, [kind, locale, title]);
   function switchLanguage(next: Locale) {
     setChosen(next);
     const url = new URL(location.href);
@@ -44,11 +44,24 @@ export default function LegalPage({ kind, initialLocale, explicit }: {
     </header>
     <article className="legal-content">
       <p className="legal-kicker">{chinese ? "ScholarOS 法律信息" : "ScholarOS legal"}</p>
-      <h1>{title}</h1>
+      <h1>{kind === "privacy" ? "ScholarOS " : ""}{title}</h1>
       <p className="muted">{chinese ? `最近更新：${legalUpdated.zh}` : `Last updated: ${legalUpdated.en}`}</p>
-      {legalDocument(kind, locale).map(section => <section key={section.title}>
+      {kind === "privacy" && <nav className="policy-index" aria-label={chinese ? "Google 数据政策目录" : "Google data policy contents"}>
+        {legalDocument(kind, locale).filter(section => section.title.startsWith("6.")).map(section =>
+          <a key={section.title} href={"#policy-" + section.title.split(" ")[0]}>{section.title}</a>)}
+      </nav>}
+      {legalDocument(kind, locale).map(section => <section id={"policy-" + section.title.split(" ")[0]} key={section.title}>
         <h2>{section.title}</h2>
         {section.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+        {kind === "privacy" && section.title.startsWith("6.3 ") && <p>
+          <a href="https://developers.google.com/terms/api-services-user-data-policy">{chinese ? "Google API 服务用户数据政策" : "Google API Services User Data Policy"}</a>
+          {" · "}<a href="https://myaccount.google.com/connections">{chinese ? "管理 Google 授权" : "Manage Google access"}</a>
+          {" · "}<a href="mailto:dannio.nex@hotmail.com">{chinese ? "联系 ScholarOS" : "Contact ScholarOS"}</a>
+        </p>}
+        {kind === "privacy" && section.title.startsWith("14.") && <p>
+          <b>{chinese ? "隐私联系邮箱" : "Privacy contact"}</b>{" "}
+          <span>dannio.nex</span><span>@</span><span>hotmail.com</span>
+        </p>}
         {section.items && <ul>{section.items.map(item => <li key={item}>{item}</li>)}</ul>}
       </section>)}
       <p className="legal-switch">
