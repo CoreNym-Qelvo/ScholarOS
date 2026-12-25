@@ -6,7 +6,7 @@ import { Loading, Modal } from "@/components/ui";
 import type { GradeSyncPreview, SyncCandidate } from "@/lib/gradepilot";
 import { useHub } from "@/lib/store";
 import { useGradePilot } from "./provider";
-import { Badge, dateLabel, formatPercent, sourceLabel } from "./shared";
+import { Badge, dateLabel, formatPercent, sourceLabel, typeLabel, typeTone } from "./shared";
 
 export function SyncDialog({ onClose }: { onClose: () => void }) {
   const { t, toast, data: state } = useHub();
@@ -113,14 +113,14 @@ export function SyncDialog({ onClose }: { onClose: () => void }) {
 
   return <Modal title={t("Sync from OSSD Hub", "从 OSSD Hub 同步")} onClose={onClose} wide>
     <div className="stack gp-sync">
-      <p className="subtle">{t("Sync graded Assignments, Gradebook records and completed Quiz Center attempts. Manual GradePilot records are never overwritten. Select only the items you want; duplicates are skipped and source links are kept for traceability.",
-        "可以同步已评分的作业、成绩册记录和已完成的 Quiz Center 测试。手动录入的 GradePilot 记录不会被覆盖。请只选择需要的内容；重复项会被跳过，并保留来源链接以便追溯。")}</p>
+      <p className="subtle">{t("Sync graded Assignments, Gradebook records, completed Quiz Center attempts and AI mock exams. Mock exams map to quiz, midterm or final. Manual GradePilot records are never overwritten. Select only the items you want; duplicates are skipped and source links are kept for traceability.",
+        "可以同步已评分的作业、成绩册记录、已完成的 Quiz Center 测试和 AI 模拟考。模拟考会自动归类为小考、期中或期末。手动录入的 GradePilot 记录不会被覆盖。请只选择需要的内容；重复项会被跳过，并保留来源链接以便追溯。")}</p>
       {loading ? <div className="gp-sync-loading"><Loading /><span>{t("Checking available records…", "正在检查可同步的记录…")}</span></div>
         : error && !preview ? <div className="stack">
           <p className="acad-err" role="alert">{error}</p>
           <div className="actions"><button type="button" className="btn" onClick={() => setAttempt(value => value + 1)}><RefreshCw size={15} />{t("Retry", "重试")}</button></div>
         </div>
-        : !preview?.candidates.length ? <p className="subtle">{t("No completed graded assignments, Gradebook grades or Quiz Center attempts are available to sync.", "没有可同步的已评分作业、成绩册成绩或 Quiz Center 测试记录。")}</p>
+        : !preview?.candidates.length ? <p className="subtle">{t("No completed graded assignments, Gradebook grades, Quiz Center attempts or AI mock exams are available to sync.", "没有可同步的已评分作业、成绩册成绩、Quiz Center 测试或 AI 模拟考记录。")}</p>
           : <>
             <div className="gp-sync-summary">
               <span>{t("Available", "可同步")} <strong>{preview.counts.available}</strong></span>
@@ -142,6 +142,7 @@ export function SyncDialog({ onClose }: { onClose: () => void }) {
                     <span className="gp-sync-body">
                       <span className="gp-sync-title">
                         <strong>{candidate.name}</strong>
+                        <Badge tone={typeTone(candidate.type)}>{typeLabel(t, candidate.type)}</Badge>
                         <Badge tone="blue">{sourceLabel(t, candidate.source)}</Badge>
                         {existing && candidate.differsFromSynced && <Badge tone="peach">{t("Update synced copy", "更新已同步副本")}</Badge>}
                         {candidate.manualMatchId && <Badge tone="muted">{t("Matches a manual entry", "已有手动录入")}</Badge>}

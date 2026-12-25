@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { State } from "@/lib/model";
 import { dayKey } from "@/lib/dates";
+import { assessmentTypeName, examAssessmentType } from "@/lib/assessment-core";
 import { calculateCourseGrade, inferAssessmentType, normalizeAssessmentName } from "@/lib/gradepilot-engine";
 import type {
   AssessmentSource,
@@ -125,21 +126,28 @@ export function buildSyncPreview(
       if (!attempt || !Array.isArray(attempt.questions) || !Number.isFinite(attempt.score)) continue;
       const date = withDay(attempt.submittedAt, timezone, attempt.createdAt);
       const sourceId = attempt.id;
+      const mockExam = attempt.exam;
+      const source = mockExam ? "mock_exam" : "quiz_center";
+      const type = mockExam ? examAssessmentType(mockExam) : "quiz";
       add({
-        key: sourceKeys("quiz_center", sourceId),
-        source: "quiz_center",
+        key: sourceKeys(source, sourceId),
+        source,
         sourceId,
         courseId: courseRow.courseId,
         courseCode: course.code,
         courseName: course.name,
-        name: `Quiz Center · ${attempt.mode === "review" ? "Smart review" : "Practice quiz"} · ${date}`,
-        type: "quiz",
+        name: mockExam
+          ? `AI mock exam · ${assessmentTypeName(type)} · ${date}`
+          : `Quiz Center · ${attempt.mode === "review" ? "Smart review" : "Practice quiz"} · ${date}`,
+        type,
         score: Math.max(0, Math.min(100, attempt.score)),
         maxScore: 100,
         percentage: Math.max(0, Math.min(100, attempt.score)),
         weight: 0,
         assessmentDate: date,
-        notes: `Synced from Quiz Center (${attempt.questions.length} questions)`,
+        notes: mockExam
+          ? `Synced from Exam prep (${attempt.questions.length} ${attempt.questions.length === 1 ? "question" : "questions"}, ${assessmentTypeName(type)})`
+          : `Synced from Quiz Center (${attempt.questions.length} questions)`,
       });
     }
   }
@@ -191,9 +199,17 @@ export function buildSyncPreview(
   return { candidates, counts };
 }
 
-export async function syncPreview(user: User): Promise<GradeSyncPreview> {
+export async function loadSyncContext(user: User) {
   const [state, records, learning] = await Promise.all([getState(user), readGradePilotRecords(user), allLearningRows(user)]);
-  return buildSyncPreview(state, records.assessments, learning, state.profile.timezone);
+  return {
+    state,
+    assessments: records.assessments,
+    preview: buildSyncPreview(state, records.assessments, learning, state.profile.timezone),
+  };
+}
+
+export async function syncPreview(user: User): Promise<GradeSyncPreview> {
+  return (await loadSyncContext(user)).preview;
 }
 
 type Operation = {

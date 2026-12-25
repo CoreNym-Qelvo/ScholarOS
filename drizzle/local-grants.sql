@@ -10,7 +10,19 @@ drop policy if exists push_worker on student_push;
 create policy push_worker on student_push to ossd_server using (true) with check (true);
 grant usage on schema auth to ossd_server;
 grant select, insert, update, delete on auth.users, auth.tokens, auth.attempts to ossd_server;
-grant select, insert, update, delete on google_identities to ossd_server;
+-- Google sign-in runs before a workspace role is selected. Only the local
+-- auth service can look up identities and link a verified account email.
+grant select, insert, update on google_identities to ossd_server;
+drop policy if exists google_identity_lookup on google_identities;
+create policy google_identity_lookup on google_identities for select to ossd_server using (true);
+drop policy if exists google_identity_link on google_identities;
+create policy google_identity_link on google_identities for insert to ossd_server
+  with check (exists (select 1 from auth.users u
+    where u.id = google_identities.user_id and u.email = google_identities.email));
+drop policy if exists google_identity_relink on google_identities;
+create policy google_identity_relink on google_identities for update to ossd_server
+  using (true) with check (exists (select 1 from auth.users u
+    where u.id = google_identities.user_id and u.email = google_identities.email));
 grant select, insert, delete on file_cleanup to ossd_server;
 grant select, insert, delete on calendar_reminder_receipts to ossd_server;
 grant execute on function ossd_calendar_reminder_candidates(timestamptz, text[]) to ossd_server;

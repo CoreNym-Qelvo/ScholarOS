@@ -57,7 +57,21 @@ function freeIntervals(start: number, end: number, busy: Interval[]) {
   return free;
 }
 
-export function scheduleStudy(state: State, availability: Availability, from: string, estimates: Estimate[], reviews: Task[] = []) {
+export const focusSchema = z.object({
+  courseId: z.union([z.uuid(),z.literal("")]).default(""),
+  area: z.enum(["all","exam","work","review"]).default("all"),
+  priority: z.array(z.string().max(64)).max(5).default([]),
+});
+export type Focus = z.infer<typeof focusSchema>;
+export function inFocus(task: Task, focus: Focus) {
+  if (focus.courseId && task.courseId !== focus.courseId) return false;
+  if (focus.area === "review") return task.key.startsWith("concept:");
+  if (focus.area === "exam") return ["Exam","Quiz"].includes(task.type);
+  if (focus.area === "work") return task.key.startsWith("assignment:");
+  return true;
+}
+
+export function scheduleStudy(state: State, availability: Availability, from: string, estimates: Estimate[], reviews: Task[] = [], focus: Focus = focusSchema.parse({})) {
   const tz = state.profile.timezone;
   const firstDay = dayKey(from, tz);
   const plans = state.plans.filter(plan => plan.type !== "Weekly Goal");
@@ -89,8 +103,14 @@ export function scheduleStudy(state: State, availability: Availability, from: st
   const blocks: Block[] = [];
   const remaining: { key: string; title: string; due: string; minutes: number }[] = [];
   const gaps = new Set(state.courses.filter(c => c.targetGrade !== null && (gradeFor(state,c.id) ?? 100) < c.targetGrade).map(c=>c.id));
-  const tasks = [...studyTasks(state, from, availability), ...reviews];
-  tasks.sort((a,b)=>Date.parse(a.due)-Date.parse(b.due) || Number(gaps.has(b.courseId))-Number(gaps.has(a.courseId)));
+  const tasks = [...studyTasks(state, from, availability), ...reviews].filter(task => inFocus(task,focus));
+  const priority = (task: Task) => {
+    const index = focus.priority.indexOf(task.key);
+    return index < 0 ? Infinity : index;
+  };
+  tasks.sort((a,b) => dayKey(a.due,tz).localeCompare(dayKey(b.due,tz)) ||
+    priority(a) - priority(b) || Date.parse(a.due)-Date.parse(b.due) ||
+    Number(gaps.has(b.courseId))-Number(gaps.has(a.courseId)));
   for (const task of tasks) {
     const due = Date.parse(task.due);
     const estimated = task.minutes ?? estimateByKey.get(task.key) ?? ({ Low: 30, Medium: 60, High: 120 }[task.difficulty]);
@@ -126,5 +146,7 @@ export function scheduleStudy(state: State, availability: Availability, from: st
   return { blocks, remaining };
 }
 export type StudyPreview = ReturnType<typeof scheduleStudy> & {
+  focus: Focus;
+  steps: {key: string; title: string; action: string}[];
   availability: Availability; from: string; estimates: Estimate[]; fingerprint: string;
 };

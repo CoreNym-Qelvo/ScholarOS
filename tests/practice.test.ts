@@ -145,3 +145,66 @@ test("Repeated mistakes raise priority, reviews adapt to the latest error, and d
   assert.equal(reviews[0].mastered, false);
   assert.equal(reviews[0].interval, 1);
 });
+
+test("adaptive mocks repair a mistake, protect the key and advance to untested material", async () => {
+  const fresh = {...concept,id:randomUUID(),title:"Other topic"};
+  const original = await choice();
+  const state = await execute(submission(original,["One"]),original);
+  const generate = {action:"generate", adaptive:true};
+  const mock = await execute(generate,state,async (_,data) => {
+    assert.match(JSON.stringify(data),/previousError/);
+    return {questions:[{...item, prompt:"Is three prime?", options:[], answer:"True"}]};
+  },[fresh,concept]);
+  assert.equal(mock.active?.questions[0].conceptId,concept.id);
+  const view = practiceView(mock);
+  assert.deepEqual(view.active?.exam,{minutes:3,phase:"repair"});
+  assert.equal("answer" in view.active!.questions[0],false);
+  const done = await execute(submission(mock,["True"]),mock);
+  assert.equal(done.history[0].exam?.phase,"repair");
+  const next = await execute(generate,done,async ()=>({questions:[item]}),[fresh,concept]);
+  assert.equal(next.active?.exam?.phase,"diagnose");
+  assert.equal(next.active?.questions[0].conceptId,fresh.id);
+  await assert.rejects(execute({...generate,minutes:181},state), /settings/);
+});
+
+test("topic exams work without materials, hide keys, and leave source reviews alone", async () => {
+  const input = {action:"topic", topic:"Prime numbers", count:1};
+  const question = {prompt:item.prompt, options:item.options, explanation:item.explanation, correctIndex:1};
+  const paper = await execute(input, emptyPractice(), async (_,context)=>{
+    assert.deepEqual(context,{topic:input.topic});
+    return {questions:[question]};
+  },[]);
+  assert.equal(paper.active?.exam?.phase,"topic");
+  assert.deepEqual(Object.keys(practiceView(paper).active!.questions[0]).sort(),["id","kind","options","prompt"]);
+  const done = await execute(submission(paper,["Two"]),paper,avoidAI,[]);
+  assert.equal(done.history[0].score,100);
+  assert.equal(done.history[0].questions[0].source,null);
+  assert.deepEqual(done.reviews,[]);
+  await assert.rejects(execute({...input,topic:" "},emptyPractice()),/settings/);
+  await assert.rejects(execute(input,emptyPractice(),async()=>({questions:[{...question,correctIndex:4}]})),/invalid/);
+});
+
+test("mock exams allow verified concepts before the first status change", async () => {
+  const nodes: Concept[] = [{...concept,status:"Not Started"}];
+  const paper = await execute({action:"generate",adaptive:true},emptyPractice(),async()=>({questions:[item]}),nodes);
+  const result = await execute(submission(paper,["Two"]),paper,avoidAI,nodes);
+  assert.equal(result.history[0].score,100);
+  assert.equal(result.reviews[0].conceptId,concept.id);
+  await assert.rejects(execute({action:"generate",adaptive:true},emptyPractice(),avoidAI,[{...concept,incomplete:true}]),/No studied/);
+});
+
+test("exam level and midterm/final period are validated and persisted", async () => {
+  const major = await execute({ action: "generate", exam: true, count: 1, level: "major", term: "midterm" },
+    emptyPractice(), async () => ({ questions: [item] }));
+  assert.deepEqual(major.active?.exam, { minutes: 0, phase: "custom", level: "major", term: "midterm" });
+  assert.deepEqual(practiceView(major).active?.exam, { minutes: 0, phase: "custom", level: "major", term: "midterm" });
+  await assert.rejects(execute({ action: "generate", exam: true, level: "major" }, emptyPractice(),
+    async () => ({ questions: [item] })), /Midterm or Final/);
+  const quiz = await execute({ action: "generate", exam: true, count: 1, level: "quiz", term: "final" },
+    emptyPractice(), async () => ({ questions: [item] }));
+  assert.deepEqual(quiz.active?.exam, { minutes: 0, phase: "custom", level: "quiz" });
+  const quick = await execute({ action: "topic", topic: "Prime numbers", count: 1, level: "major", term: "final" },
+    emptyPractice(), async () => ({ questions: [{ prompt: item.prompt, options: item.options,
+      explanation: item.explanation, correctIndex: 1 }] }), []);
+  assert.deepEqual(quick.active?.exam, { minutes: 3, phase: "topic", level: "major", term: "final" });
+});

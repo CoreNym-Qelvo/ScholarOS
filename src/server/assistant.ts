@@ -6,6 +6,7 @@ import { addDays, today } from "@/lib/dates";
 import { reviewPriority } from "@/lib/practice";
 import type { User } from "./config";
 import { HttpError } from "./http";
+import { loadExamReports } from "./exam-report";
 import { allLearningRows, documents, readLearning, saveLearning, type LearningData } from "./learning-store";
 import { ask, explain, questionSchema, selectedSource, selection } from "./learning-tutor";
 import { interrupted, processMaterial } from "./materials";
@@ -101,6 +102,7 @@ export async function learningOverview(user: User): Promise<AssistantOverview> {
 
 export async function assistantAction(user: User, action: string, body: Record<string,unknown>, signal: AbortSignal) {
   if (action === "overview") return learningOverview(user);
+  if (action === "exam-reports") return loadExamReports(user);
   const courseId = z.uuid().parse(body.courseId);
   const scope = { user, courseId };
   const state = await getState(user);
@@ -110,14 +112,16 @@ export async function assistantAction(user: User, action: string, body: Record<s
   const resources = state.resources.filter(r => r.courseId === courseId);
   const byId = new Map(resources.map(r => [r.id,r]));
   const used = new Set<string>();
+  const topicOnly = action === "practice" && (body.input as {action?:unknown} | undefined)?.action === "topic";
+  const sharing = { documents: !topicOnly };
   const authorize = async () => {
     const current = await getState(user);
-    checkSharing(current.profile);
+    checkSharing(current.profile,sharing);
     owned(current.courses,courseId);
     const ids = new Set(current.resources.filter(r => r.courseId === courseId).map(r => r.id));
     for (const id of used) if (!ids.has(id)) throw missing();
   };
-  const ai = studyAI(user,profile,signal,authorize);
+  const ai = studyAI(user,profile,signal,authorize,sharing);
   if (action === "process" || action === "preview" || action === "beginner") {
     const resource = owned(resources,z.uuid().parse(body.resourceId));
     used.add(resource.id);
@@ -187,7 +191,7 @@ export async function assistantAction(user: User, action: string, body: Record<s
     return reply;
   } else if (action === "practice") {
     const previous = data.practice.history.length;
-    concepts.forEach(c => used.add(c.source.resourceId));
+    if (!topicOnly) concepts.forEach(c => used.add(c.source.resourceId));
     data.practice = await runPractice(body.input,data.practice,concepts,
       (instructions, data) => ai.generate(instructions, data, undefined, "quiz_generation"),
       profile.locale,profile.timezone);

@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Bell, CalendarSync, Clock3, Sparkles } from "lucide-react";
 import { Field, Modal } from "@/components/ui";
-import type { Availability, StudyPreview } from "@/lib/calendar-planner";
+import Link from "next/link";
+import type { Availability, Focus, StudyPreview } from "@/lib/calendar-planner";
 import { dayKey, formatDate } from "@/lib/dates";
 import { emailReminderLeads } from "@/lib/model";
 import { api, useHub } from "@/lib/store";
@@ -13,12 +14,15 @@ type Settings = {
   emailAvailable: boolean;
 };
 
-export function StudyPlanDialog({ onClose }: { onClose: () => void }) {
+export function StudyPlanDialog({ onClose, initialCourse="", initialArea="all" }: { onClose: () => void; initialCourse?:string; initialArea?:Focus["area"] }) {
   const { data, user, t, toast, command } = useHub();
   const [availability, setAvailability] = useState<Availability>(() => data.profile.studyAvailability ?? ({
     start: "16:00", end: "22:00", days: 14,
     minutes: Array.from({ length: 7 }, () => data.profile.dailyGoal),
   }));
+  const [courseId, setCourse] = useState(initialCourse);
+  const [area, setArea] = useState(initialArea);
+  const [goal, setGoal] = useState("");
   const [ai, setAi] = useState(false);
   const [aiAvailable, setAiAvailable] = useState(false);
   const [pending, setPending] = useState(false);
@@ -58,7 +62,7 @@ export function StudyPlanDialog({ onClose }: { onClose: () => void }) {
     setPreview(undefined);
     try {
       setPreview(await api<StudyPreview>("calendar-tools/preview", {
-        availability, ai: ai && aiAvailable && data.profile.aiEnabled,
+        availability, focus:{courseId,area}, goal:area!=="review" && ai && aiAvailable && data.profile.aiEnabled ? goal : "", ai: area!=="review" && ai && aiAvailable && data.profile.aiEnabled,
       }, "POST", user.id));
     } catch (error) {
       setError((error as Error).message);
@@ -73,7 +77,7 @@ export function StudyPlanDialog({ onClose }: { onClose: () => void }) {
     const { availability, from, estimates, fingerprint, blocks } = preview;
     try {
       const { count } = await command<{ count: number }>("calendar-tools/apply", {
-        availability, from, estimates, fingerprint, count: blocks.length,
+        availability, from, estimates, focus:preview.focus, steps:preview.steps.map(({key,action})=>({key,action})), fingerprint, count: blocks.length,
       });
       toast(t(`Added ${count} study blocks.`, `已添加 ${count} 个学习时段。`));
       onClose();
@@ -91,6 +95,20 @@ export function StudyPlanDialog({ onClose }: { onClose: () => void }) {
         "设置每天可学习的时间段和分钟数。系统会避开已有日程，尽量在各项截止时间前安排学习。",
       )}</p>
       <fieldset className="smart-calendar-fields" disabled={pending}>
+        <h3>{t("Student Agent","学生 Agent")}</h3>
+        <div className="smart-calendar-hours">
+          <Field label={t("Course","课程")}><select value={courseId} onChange={e=>{setCourse(e.target.value);change({});}}>
+            <option value="">{t("All courses","全部课程")}</option>
+            {data.courses.map(c=><option key={c.id} value={c.id}>{c.code}</option>)}
+          </select></Field>
+          <Field label={t("Focus","本次重点")}><select value={area} onChange={e=>{setArea(e.target.value as Focus["area"]);change({});}}>
+            <option value="all">{t("All tasks","全部任务")}</option>
+            <option value="exam">{t("Exams and review","考试与复习")}</option>
+            <option value="work">{t("Assignments","作业")}</option>
+            <option value="review">{t("Weak and due topics","薄弱与到期知识点")}</option>
+          </select></Field>
+          {courseId && <Link className="btn" href={"/ai-learning?tab=exam&course="+courseId} onClick={onClose}>{t("Mock exam","模拟考试")} ↗</Link>}
+        </div>
         <div className="smart-calendar-hours">
           <Field label={t("From", "开始时间")}><input type="time" required value={availability.start}
             onChange={event => change({ start: event.target.value })}/></Field>
@@ -108,13 +126,17 @@ export function StudyPlanDialog({ onClose }: { onClose: () => void }) {
               onChange={event => change({ minutes: availability.minutes.map((value, day) => day === index ? Number(event.target.value) : value) })}/>
           </Field>)}
         </div>
-        {aiAvailable && data.profile.aiEnabled && <label className="row smart-calendar-ai">
+        {area !== "review" && aiAvailable && data.profile.aiEnabled && <label className="row smart-calendar-ai">
           <input type="checkbox" checked={ai} onChange={event => { setAi(event.target.checked); setPreview(undefined); setError(""); }}/>
           <span>{t("Use AI to estimate study time", "使用 AI 估算学习时间")}<small className="muted">{t(
-            "Shares task titles, deadlines, difficulty and availability with your configured AI provider.",
-            "任务标题、截止时间、难度和可用时间将发送给已配置的 AI 服务。",
+            "Shares your goal, task titles, deadlines, difficulty and availability with your configured AI provider.",
+            "你的目标、任务标题、截止时间、难度和可用时间将发送给已配置的 AI 服务。",
           )}</small></span>
         </label>}
+        {area !== "review" && ai && aiAvailable && data.profile.aiEnabled && <Field label={t("Goal for AI · optional","AI 目标（可选）")}>
+          <textarea rows={2} maxLength={600} value={goal} onChange={e=>{setGoal(e.target.value);change({});}}
+            placeholder={t("Give me a first step for each exam. Prioritize physics on shared deadline days.","给出各科考试的第一步，同一天截止时优先物理。")}/>
+        </Field>}
       </fieldset>
       {error && <p className="acad-warn" role="alert">{error}</p>}
       <div className="smart-calendar-actions">
@@ -126,6 +148,11 @@ export function StudyPlanDialog({ onClose }: { onClose: () => void }) {
         </button>}
       </div>
       {preview && <div className="smart-calendar-preview stack" aria-live="polite">
+        {!!preview.steps.length && <section className="smart-calendar-preview-day">
+          <h3>{t("AI suggestions · saved with the first scheduled block","AI 建议 · 随各任务的首个时段保存")}</h3>
+          {preview.steps.map(step=><p key={step.key}><b>{step.title}</b> · {step.action}</p>)}
+        </section>}
+        {ai && goal.trim() && !preview.steps.length && area!=="review" && <p className="muted">{t("No matching deadlines. Topic reviews are scheduled locally.","没有匹配的截止事项，知识点复习由本地排程。")}</p>}
         {!groups.size && <p className="muted">{preview.remaining.length
           ? t("No available time before these deadlines.", "这些截止时间前没有可用时段。")
           : t("No additional study blocks are needed in this period.", "这段时间无需新增学习时段。")}</p>}
@@ -133,6 +160,8 @@ export function StudyPlanDialog({ onClose }: { onClose: () => void }) {
           <h3>{date(blocks[0].startAt)}</h3>
           <ul>{blocks.map(block => <li key={block.startAt}>
             <span>{time(block.startAt)}–{time(block.endAt)}</span><strong>{block.title}</strong>
+            {block.courseId && block.type==="Review" ? <Link onClick={onClose} href={"/ai-learning?tab=exam&course="+block.courseId}>{t("Practice","练习")} ↗</Link> :
+              block.sourceKey.startsWith("assignment:") && <Link onClick={onClose} href={"/assignments/"+block.sourceKey.slice(11)}>{t("Open","查看")} ↗</Link>}
           </li>)}</ul>
         </section>)}
         {!!preview.remaining.length && <section className="smart-calendar-preview-day">

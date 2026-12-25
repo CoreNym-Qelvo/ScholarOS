@@ -8,7 +8,7 @@ export type AssessmentType = typeof assessmentTypes[number];
 export const assessmentStatuses = ["graded", "pending", "upcoming"] as const;
 export type AssessmentStatus = typeof assessmentStatuses[number];
 
-export const assessmentSources = ["manual", "assignment", "grade", "quiz_center"] as const;
+export const assessmentSources = ["manual", "assignment", "grade", "quiz_center", "mock_exam"] as const;
 export type AssessmentSource = typeof assessmentSources[number];
 export type SyncedAssessmentSource = Exclude<AssessmentSource, "manual">;
 

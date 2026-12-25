@@ -298,6 +298,7 @@ export function CourseDetail({ id }: { id: string }) {
   return <div className="acad stack">
     {back}
     <PageHeader title={course.name} subtitle={[course.code,semester].filter(Boolean).join(" · ")}>
+      <Link className="btn" href={"/ai-learning?tab=exam&course="+course.id}>{t("Mock exam","模拟考试")}</Link>
       <Link className="btn" href={`/ai-learning?course=${course.id}`}><BrainCircuit size={16}/>{t("AI Learning","AI 学习")}</Link>
       <button className="btn" onClick={() => open("course",{id})}><Pencil size={15}/>{t("Edit course","编辑课程")}</button>
     </PageHeader>

@@ -149,18 +149,18 @@ export async function finishGoogleLogin(url: URL) {
   });
   if (!tokenResponse.ok) return "/login?google=failed";
   const token = z.object({
-    access_token: z.string().min(1), refresh_token: z.string().min(1).optional(),
+    access_token: z.string().min(1), refresh_token: z.string().min(1).optional(), scope: z.string().optional(),
   }).parse(await tokenResponse.json());
   const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { authorization: `Bearer ${token.access_token}` }, cache: "no-store", signal: AbortSignal.timeout(10_000),
   });
   if (!profileResponse.ok) return "/login?google=failed";
   const identity = z.object({
-    sub: z.string().min(1), email: z.string().email(), email_verified: z.boolean().optional(),
+    sub: z.string().min(1), email: z.string().email(), email_verified: z.boolean(),
   }).parse(await profileResponse.json());
   if (identity.email_verified === false) return "/login?google=unverified";
   const email = identity.email.trim().toLowerCase();
-  const refreshToken = token.refresh_token;
+  const refreshToken = token.scope?.split(/\s+/).includes(calendarScope) ? token.refresh_token : undefined;
   const linked = await accountByGoogleSub(identity.sub);
   if (linked) {
     return finishExisting({ id: linked.id, email: linked.email, name: linked.name, guest: false }, refreshToken, oauth.locale,oauth.mobile);

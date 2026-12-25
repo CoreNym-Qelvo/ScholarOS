@@ -68,7 +68,9 @@ export function CalendarPage() {
   const router = useRouter();
   const search = useSearchParams();
   const googleResult = search.get("google") || undefined;
-  const [dialog, setDialog] = useState<"settings" | "plan" | null>(googleResult ? "settings" : null);
+  const agent = search.get("agent");
+  const agentCourse = data.courses.find(c=>c.id===search.get("course"))?.id;
+  const [dialog, setDialog] = useState<"settings" | "plan" | null>(googleResult ? "settings" : agent ? "plan" : null);
   const [courseId, setCourse] = useState("");
   const [type, setType] = useState("");
   useEffect(() => {
@@ -102,9 +104,10 @@ export function CalendarPage() {
   }, [user.guest,user.id,refresh]);
   function closeDialog() {
     setDialog(null);
-    if (googleResult) {
+    if (googleResult || agent) {
       const params = new URLSearchParams(search.toString());
       params.delete("google");
+      if(agent){ params.delete("agent"); params.delete("course"); }
       const query = params.toString();
       router.replace(query ? `/calendar?${query}` : "/calendar", { scroll: false });
     }
@@ -157,7 +160,7 @@ export function CalendarPage() {
       </div>
     </div>
     <AcademicCalendar courseId={courseId} type={type}/>
-    {dialog === "plan" && <StudyPlanDialog onClose={closeDialog}/>}
+    {dialog === "plan" && <StudyPlanDialog initialCourse={agentCourse} initialArea={agent==="exam"?"exam":agent==="work"?"work":"all"} onClose={closeDialog}/>}
     {dialog === "settings" && <CalendarSettingsDialog onClose={closeDialog} googleResult={googleResult}/>}
   </div>;
 }

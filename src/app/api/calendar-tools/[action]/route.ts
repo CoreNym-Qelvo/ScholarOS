@@ -1,10 +1,11 @@
 import { requireUser } from "@/server/auth";
 import { timingSafeEqual } from "node:crypto";
 import { aiTaskAvailable } from "@/server/ai-manager";
-import { calendarJobSecret, disconnectGoogle, finishGoogle, googleStatus, startGoogle, syncConnectedGoogle, syncDueGoogle, syncGoogle } from "@/server/calendar-google";
+import { calendarJobSecret, disconnectGoogle, finishGoogle, finishGoogleNative, googleStatus, startGoogle, startGoogleNative, syncConnectedGoogle, syncDueGoogle, syncGoogle } from "@/server/calendar-google";
 import { applyStudy, previewStudy } from "@/server/calendar-planner";
 import { emailReminderAvailable, sendCalendarReminders } from "@/server/calendar-reminders";
 import { errorResponse, HttpError, json, readBody, validOrigin } from "@/server/http";
+import { nativeOAuthCallback, nativeOAuthUser, readNativeOAuthState } from "@/server/native-oauth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,8 +21,22 @@ function calendarRedirect(status: string) {
 export async function GET(request: Request, route: Route) {
   const { action } = await route.params;
   if (action === "google-callback") {
+    const url = new URL(request.url);
+    const state = url.searchParams.get("state");
+    if (state?.startsWith("native.")) {
+      const consent = readNativeOAuthState(state, "calendar");
+      const user = consent ? await nativeOAuthUser(consent.userId) : null;
+      const code = url.searchParams.get("code");
+      if (!consent || !user || !code) return nativeOAuthCallback("calendar", "failed");
+      try {
+        await finishGoogleNative(user, code, consent.verifier);
+        return nativeOAuthCallback("calendar", "connected");
+      } catch {
+        return nativeOAuthCallback("calendar", "failed");
+      }
+    }
     try {
-      await finishGoogle(await requireUser(request), new URL(request.url));
+      await finishGoogle(await requireUser(request), url);
       return calendarRedirect("connected");
     } catch {
       return calendarRedirect("failed");
@@ -58,7 +73,10 @@ export async function POST(request: Request, route: Route) {
     switch (action) {
       case "preview": return json(await previewStudy(user, await readBody(request), request.signal));
       case "apply": return json(await applyStudy(user, await readBody(request)));
-      case "google-start": return json(await startGoogle(user));
+      case "google-start": {
+        const body = await readBody(request);
+        return json(body.native === true ? await startGoogleNative(user) : await startGoogle(user));
+      }
       case "google-sync": return json(await syncGoogle(user, request.signal));
       case "google-refresh": return json(await syncConnectedGoogle(user, request.signal));
       case "google-disconnect": return json(await disconnectGoogle(user));

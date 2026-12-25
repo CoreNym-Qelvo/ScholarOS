@@ -10,6 +10,7 @@ import { atomic, pg, sqlite, withOwner, type Transaction } from "./db";
 import { HttpError } from "./http";
 import { getState, writeState } from "./store";
 import { reconcileGoogle, type GoogleSyncState } from "./calendar-google-events";
+import { nativeOAuthState, type NativeOAuthProvider } from "./native-oauth";
 
 const scope = "https://www.googleapis.com/auth/calendar.app.created";
 const callbackPath = "/api/calendar-tools/google-callback";
@@ -33,6 +34,7 @@ export function googleConfig(path = callbackPath) {
   if (app.protocol !== "https:" && !loopback) return null;
   return { clientId, clientSecret, redirect: new URL(path, app).href };
 }
+export type GoogleOAuthConfig = NonNullable<ReturnType<typeof googleConfig>>;
 function requiredConfig() {
   const config = googleConfig();
   if (!config) throw new HttpError(503, "Google Calendar is not configured.");
@@ -131,6 +133,25 @@ export async function startGoogle(user: User) {
   return beginGoogleConsent(user, requiredConfig(), scope, oauthCookie, callbackPath);
 }
 
+export async function startGoogleNative(user: User) {
+  if (user.guest) throw new HttpError(403, "Sign in to connect Google Calendar.");
+  return beginNativeGoogleConsent(user, requiredConfig(), scope, "calendar");
+}
+
+export function beginNativeGoogleConsent(user: User, config: GoogleOAuthConfig, scope: string, provider: NativeOAuthProvider) {
+  if (!localMode) throw new HttpError(503, "Native Google authorization is unavailable.");
+  if (user.guest) throw new HttpError(403, "Sign in to connect Google.");
+  const verifier = randomBytes(32).toString("base64url");
+  const state = nativeOAuthState(user.id, verifier, provider);
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.search = new URLSearchParams({
+    client_id: config.clientId, redirect_uri: config.redirect, response_type: "code", scope,
+    state, code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method: "S256", access_type: "offline", prompt: "consent",
+  }).toString();
+  return { url: url.href };
+}
+
 export async function beginGoogleConsent(user:User,config:ReturnType<typeof requiredConfig>,scope:string,oauthCookie:string,callbackPath:string){
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
@@ -179,6 +200,14 @@ export async function googleConsentCode(user: User, url: URL,config:ReturnType<t
 export async function finishGoogle(user: User, url: URL) {
   const config=requiredConfig();
   const {code,verifier}=await googleConsentCode(user,url,config,oauthCookie,callbackPath);
+  await finishGoogleAuthorization(user, config, code, verifier);
+}
+
+export async function finishGoogleNative(user: User, code: string, verifier: string) {
+  await finishGoogleAuthorization(user, requiredConfig(), code, verifier);
+}
+
+async function finishGoogleAuthorization(user: User, config: GoogleOAuthConfig, code: string, verifier: string) {
   await leased(user, async (connection, lease) => {
     const token = await tokenRequest(config, { code, code_verifier: verifier, grant_type: "authorization_code", redirect_uri: config.redirect });
     if (!token.refresh_token || !token.scope?.split(" ").includes(scope)) {

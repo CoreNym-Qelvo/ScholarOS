@@ -113,6 +113,15 @@ export async function accountRecordByEmail(email: string) {
   } : null;
 }
 
+export async function accountRecordById(id: string) {
+  const row = localPostgres
+    ? (await pg().execute(sql`select id, name, email from auth.users where id = ${id}`))[0]
+    : sqlite().prepare("SELECT id, name, email FROM accounts WHERE id = ?").get(id);
+  return row ? {
+    id: String(row.id), name: String(row.name), email: String(row.email || ""),
+  } : null;
+}
+
 export async function accountByGoogleSub(googleSub: string) {
   const row = localPostgres
     ? (await pg().execute(sql`select u.id, u.name, u.email from google_identities g

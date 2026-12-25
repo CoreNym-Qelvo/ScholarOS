@@ -47,7 +47,11 @@ test.afterEach(async ({ page }) => {
 });
 
 test("home offers sign-in and registration before starting or resuming a guest workspace", async ({ page }) => {
-  for (const path of ["/", "/api/auth/guest"]) {
+  await page.goto("/?lang=en");
+  await expect(page.getByRole("heading", { name: "ScholarOS", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy?lang=en");
+  await expect(page.getByText("Google Classroom", { exact: true })).toBeVisible();
+  for (const path of ["/login", "/api/auth/guest"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login$/);
     await expect(button(page, "Sign in")).toBeVisible();
@@ -340,6 +344,8 @@ test("guest registration preserves records and requires four explicit targets af
   await button(page, "Sign in").click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "ScholarOS", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Open workspace" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.locator("main h1")).toContainText("Test student");
   const stale = { "X-OSSD-Workspace": randomUUID() };

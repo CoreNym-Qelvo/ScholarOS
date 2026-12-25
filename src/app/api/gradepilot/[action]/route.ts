@@ -14,6 +14,7 @@ import {
 } from "@/server/gradepilot-store";
 import { syncApply, syncApplySchema, syncPreview } from "@/server/gradepilot-sync";
 import { generateGradeAnalysis } from "@/server/gradepilot-ai";
+import { loadAssessmentCore } from "@/server/assessment-core";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -45,6 +46,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
         return json(await syncPreview(user));
       case "sync.apply":
         return json(await syncApply(user, parse(syncApplySchema, body, "Check the selected sync items.")));
+      case "core.load":
+        return json(await loadAssessmentCore(user));
       case "analysis.generate":
         return json(await generateGradeAnalysis(user, request.signal));
       case "analysis.report":

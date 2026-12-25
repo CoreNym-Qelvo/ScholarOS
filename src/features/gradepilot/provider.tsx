@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { BookOpen, Calculator, History, LayoutDashboard, RefreshCw, Sparkles, Target, type LucideIcon } from "lucide-react";
+import { BookOpen, Calculator, History, Layers, LayoutDashboard, RefreshCw, Sparkles, Target, type LucideIcon } from "lucide-react";
 import { PageHeader, Loading } from "@/components/ui";
 import { api, useHub } from "@/lib/store";
 import type { GradePilotBootstrap } from "@/lib/gradepilot";
@@ -64,6 +64,7 @@ export function GradePilotProvider({ children }: { children: ReactNode }) {
   const tabs = [
     { href: "/gradepilot", label: t("Overview", "总览"), icon: LayoutDashboard },
     { href: "/gradepilot/courses", label: t("My Grades", "我的成绩"), icon: BookOpen },
+    { href: "/gradepilot/scores", label: t("All scores", "全部成绩"), icon: Layers },
     { href: "/gradepilot/calculator", label: t("Grade Calculator", "成绩计算器"), icon: Calculator },
     { href: "/gradepilot/goals", label: t("University Goals", "大学目标"), icon: Target },
     { href: "/gradepilot/analysis", label: t("AI Grade Analysis", "AI 成绩分析"), icon: Sparkles },

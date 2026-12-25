@@ -29,6 +29,7 @@ export function Planner() {
   }
   return <div className="stack acad">
     <PageHeader title={t("Study Planner","学习计划")} subtitle={timezone}>
+      <Link className="btn" href="/calendar?agent=plan">{t("Student Agent","学生 Agent")} ↗</Link>
       <button className="btn primary" onClick={() => open("plan",{date:selected})}>
         <Plus size={16}/>{t("Add plan","添加计划")}
       </button>
@@ -72,6 +73,9 @@ export function Planner() {
                     <strong style={{ textDecoration:isDone ? "line-through" : "none" }}>{p.title}</strong>
                     <Tag value={p.type} tone={p.type === "Review" ? "peach" : p.type === "Weekly Goal" ? "lilac" : "blue"}/>
                   </div>
+                  {course && p.type==="Review" && <Link className="acad-link" href={"/ai-learning?tab=exam&course="+course.id}>{t("Start practice","开始练习")} ↗</Link>}
+                  {p.sourceKey?.startsWith("assignment:") && data.assignments.some(a=>"assignment:"+a.id===p.sourceKey) &&
+                    <Link className="acad-link" href={"/assignments/"+p.sourceKey.slice(11)}>{t("Open assignment","打开作业")} ↗</Link>}
                   {p.description && <p className="acad-pre">{p.description}</p>}
                   <div className={`acad-hint ${startDay <= selected && endDay >= selected ? "active-date" : ""}`}>
                     {course && <Link className="acad-link" href={`/courses/${course.id}`}>{course.code} · </Link>}

@@ -19,7 +19,7 @@
 .auth-content a:hover{text-decoration:underline;text-underline-offset:3px}
 .auth-preserve{font-size:13px;margin-top:10px}
 .auth-switch{text-align:center;font-size:13px}
-.auth-google{display:flex;justify-content:center}
+.auth-google{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
 .auth-content input[readonly]{color:var(--muted)}
 .auth-forgot{align-self:flex-end;font-size:13px;margin-top:-4px}
 .auth-password{position:relative;margin-top:6px}
