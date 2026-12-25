@@ -21,3 +21,17 @@ test("personalized dashboard, program shortlist, notes and Classroom", async({pa
   await page.getByRole("button",{name:"Lecture template"}).click();
   await expect(page.getByText("Key concepts",{exact:true})).toBeVisible();
 });
+
+
+test("Settings → Integrations shows separate personal and student Google service cards", async ({page}) => {
+  await enterAsGuest(page);
+  await page.goto("/settings?tab=integrations");
+  await expect(page.getByRole("button", { name: "Integrations", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Google Services", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Personal Google Account", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Student Google Account", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Student Google Account", exact: true })
+    .locator("xpath=ancestor::section[1]")).toContainText("Google Classroom");
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});

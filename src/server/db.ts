@@ -33,6 +33,14 @@ export function sqlite() {
       user_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
       google_sub TEXT NOT NULL UNIQUE, email TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS google_service_accounts(
+      user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      service TEXT NOT NULL CHECK (service IN ('calendar','classroom')),
+      google_sub TEXT NOT NULL CHECK (google_sub <> ''),
+      email TEXT NOT NULL, hosted_domain TEXT,
+      connected_at TEXT NOT NULL, last_synced_at TEXT, sync_error TEXT,
+      PRIMARY KEY(user_id,service)
+    );
     CREATE INDEX IF NOT EXISTS tokens_by_user ON tokens(user_id);
     CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY, attempts INTEGER, expires INTEGER);
     CREATE TABLE IF NOT EXISTS mobile_private(

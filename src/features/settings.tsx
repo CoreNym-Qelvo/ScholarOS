@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { BookOpen, CalendarRange, Check, CircleUserRound, GraduationCap, Languages, LibraryBig, Moon, Settings2, ShieldCheck, Sparkles, Sun, Trash2, Upload } from "lucide-react";
+import { BookOpen, CalendarRange, Check, CircleUserRound, GraduationCap, Languages, LibraryBig, Moon, Plug, Settings2, ShieldCheck, Sparkles, Sun, Trash2, Upload } from "lucide-react";
 import { Avatar } from "@/components/shell";
 import { PersonalFields } from "@/components/personal-fields";
 import { Field, PageHeader } from "@/components/ui";
@@ -12,6 +12,7 @@ import { profileSchema, type Profile } from "@/lib/model";
 import { AcademicFields, profileError } from "./academic-profile";
 import { SemesterPlanner } from "./semester-planner";
 import { LegalLinks } from "./legal";
+import GoogleServices from "./google-services";
 import "./personal.css";
 
 export default function Settings(){
@@ -21,6 +22,7 @@ export default function Settings(){
     {key:"academic",icon:BookOpen,label:t("Academic settings","学业设置")},
     {key:"semesters",icon:CalendarRange,label:t("Semester plan","学期规划")},
     {key:"ai",icon:Sparkles,label:t("AI settings","AI 设置")},
+    {key:"integrations",icon:Plug,label:t("Integrations","集成")},
     {key:"preferences",icon:Settings2,label:t("Preferences","偏好设置")},
   ];
   const param=useSearchParams().get("tab");
@@ -90,7 +92,7 @@ export default function Settings(){
       {user.role==="admin" && <Link className="btn violet" href="/admin"><ShieldCheck size={16}/>{t("Admin Panel","管理后台")}</Link>}
     </PageHeader>
     <div className="tabs settings-tabs">{tabs.map(({key,label,icon:Icon})=><button key={key} aria-pressed={tab===key} className={tab===key?"active":""} onClick={()=>selectTab(key)}><Icon size={16}/>{label}</button>)}</div>
-    {tab==="semesters" ? <SemesterPlanner/> : <form className="panel stack" onSubmit={save} noValidate={tab==="academic"}>
+    {tab==="semesters" ? <SemesterPlanner/> : tab==="integrations" ? <GoogleServices/> : <form className="panel stack" onSubmit={save} noValidate={tab==="academic"}>
       <h2>{tab==="academic"?t("My Academic Profile","我的学业资料"):tabs.find(item=>item.key===tab)?.label}</h2>
       {tab==="profile" && <>
         <div className="row"><Avatar/><label className="btn small"><Upload size={14}/>{t("Change photo","更换头像")}<input hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{if(e.target.files?.[0])void avatar(e.target.files[0]);}}/></label></div>

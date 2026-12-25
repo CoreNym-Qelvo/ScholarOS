@@ -124,7 +124,7 @@ iOS / Android ──────┼── HTTPS /api ── Next.js 鉴权、校
 
 ### 2.4 手机 Google 登录与设备注册
 
-**系统浏览器回跳**　沿用项目的本地账号模式（SQLite 或本地 PostgreSQL）Google 登录。服务端设置 APP_URL、GOOGLE_CALENDAR_CLIENT_ID、GOOGLE_CALENDAR_CLIENT_SECRET 和 MOBILE_REDIRECT_URI。Google 控制台登记 `<APP_URL>/api/auth/google-callback`。MOBILE_REDIRECT_URI 要使用 App 已关联的固定 HTTPS Universal Link / Android App Link，不带查询或片段。托管 Supabase 模式和未配置环境使用邮箱登录。
+**系统浏览器回跳**　沿用项目的本地账号模式（SQLite 或本地 PostgreSQL）Google 登录。服务端设置 APP_URL、GOOGLE_CALENDAR_CLIENT_ID、GOOGLE_CALENDAR_CLIENT_SECRET 和 MOBILE_REDIRECT_URI。Google 控制台登记 `<APP_URL>/api/auth/google-callback`。MOBILE_REDIRECT_URI 要使用 App 已关联的固定 HTTPS Universal Link / Android App Link，不带查询或片段。托管 Supabase 模式和未配置环境使用邮箱登录。Google 登录与日历可使用任意 Google 账号，包括 Google Workspace 账号（不拒绝 `hd`）。Google Classroom 另走独立 OAuth，可使用任意 Google 账号，包括与该个人账号相同的账号（相同 `sub` 也允许），不要求 Workspace 域名。
 
 1. App 生成随机 verifier（43–128 个 RFC 7636 非保留字符），challenge 为 SHA-256 后的无填充 base64url。另生成 22–128 字符随机 base64url state，暂存这两项。
 2. 用系统浏览器打开 `GET /auth/mobile?redirect_uri=<编码后的精确地址>&challenge=<challenge>&state=<state>&lang=zh`。新用户先在网页补资料。成功回到固定地址，查询参数含 userId、code、state。核对地址与 state，不记录完整回跳 URL。
@@ -134,7 +134,7 @@ iOS / Android ──────┼── HTTPS /api ── Next.js 鉴权、校
 
 ### 2.5 上线与旧数据迁移
 
-- 先备份数据库并保留原加密密钥。PostgreSQL 按序应用至 [0009_mobile_sync.sql](../drizzle/0009_mobile_sync.sql)，本地环境用 `npm run dev` 自动执行迁移和授权。SQLite 首次启动自动建表。应用和偏好在原账号 profile 的 JSON 中，mobile_private 存放加密凭证、一次性登录记录和游标摘要。服务端需要有该表权限，不能把权限授予客户端。
+- 先备份数据库并保留原加密密钥。PostgreSQL 按序应用至 [0011_dual_google_accounts.sql](../drizzle/0011_dual_google_accounts.sql)（另含 0010_assessment_sources），本地环境用 `npm run dev` 自动执行迁移和授权。SQLite 首次启动自动建表。应用和偏好在原账号 profile 的 JSON 中，mobile_private 存放加密凭证、一次性登录记录和游标摘要。服务端需要有该表权限，不能把权限授予客户端。
 - 升级后在**原站点、原浏览器、原账号**打开网页。localhost、127.0.0.1、局域网 IP 和不同端口的浏览器存储互相独立。旧学期与答题草稿需要在仍保有 sessionStorage 的原标签页刷新。已清除或已随关闭标签页丢失的内容无法从数据库恢复。
 - 网页按账号查找旧键，预览并确认，申请按 UUID 去重，写入后回读一致才删除原件。不同值冲突、验证失败或取消都会保留原件。多个浏览器请分别导入。旧 Classroom Cookie 在同账号校验通过后自动迁入服务端，已有连接或主动断开记录优先。连接后所有设备共用，断开也对整个账号生效。
 - 新操作直接写 API。刷新中断时，尚未确认的写入可临时留在当前标签页的 sessionStorage，恢复时校验远端版本，确认后清理。登录信号、语言 Cookie、同步节流时间和系统权限属于设备运行状态。不要在导入确认前清理浏览器数据。
@@ -393,10 +393,10 @@ minutes 从周一到周日，days 只支持 7、14、30。已有计划与忙碌�
 | POST /family | `{"action":"read","token":"…"}`，无需学生 Cookie，只返回获授权的 grades、work、study。无效、过期或已撤销返回 404。前台每分钟刷新，失败时隐藏旧数据 |
 | POST /family | `{"action":"revoke"}` → `{}`。需要学生会话。重发链接也会撤销上一条。不要将 token 放入 URL 查询参数、埋点或日志 |
 | POST /calendar-tools/google-start | `{}` → `{url}`，浏览器经 GET /calendar-tools/google-callback 完成。连接后 google-sync、google-refresh、google-disconnect 都是同前缀 POST |
-| POST /classroom | body.action 为 start、courses、sync、disconnect 或 migrate（旧网页 Cookie 迁移）。start 返回 url，GET /classroom 完成回调。courses 返回 connected 和课程列表。sync 另传 `{"map":{"Google课程ID":"本地课程UUID"}}`，最多 20 门，返回 connected 及 assignments、notes 变更数。connected:false 需重新授权 |
+| POST /classroom | body.action 为 status、start、courses、sync、disconnect 或 migrate（旧网页 Cookie 迁移）。status 返回 configured、connected、account{email,hostedDomain}、lastSyncedAt、syncError。start 返回 url，使用系统账号选择器连接任意 Google 课堂账号（可以是同一 Google 账号，也无需 Workspace）；GET /classroom 完成回调。courses 返回 connected、account 及课程列表（含 courseState、section、room 等只读信息）。sync 另传 `{"map":{"Google课程ID":"本地课程UUID"}}`，最多 20 门，返回 connected 及 assignments、notes 变更数；绑定的课程状态按 Classroom courseState 同步（ACTIVE→In Progress、ARCHIVED→Completed、PROVISIONED→Not Started），作业标题/截止时间/类型按 Classroom 同步，同时读取学生本人提交状态、迟交标记和教师给分。connected:false 或 reconnectRequired:true 需重新授权。`status` 的 syncError 可为 admin-restricted、access-denied、reauth 或 failed |
 | POST /push | 仅现有网页 Web Push。body.action 为 key → publicKey、subscribe 另传 sub、off 关闭。目前每账号一个浏览器订阅。原生 APNs / FCM token 使用第 2.4 节的 PUT /devices/{deviceId} |
 
-Google 回调依赖同一浏览器的状态 Cookie。Classroom 的自动同步目前仅在网页首页可见并启用时按 15 分钟间隔检查。手机先读服务端已同步的记录。网页推送的 job、日历后台任务、管理员接口及密钥均不能放进 App。
+Google 回调依赖同一浏览器的状态 Cookie。Classroom 使用独立的 Google 授权，任意 Google 账号均可连接，`sub` 可与个人登录账号相同，也不要求 Workspace 账号；管理员限制 OAuth 或 Classroom API 时，回调状态会返回 admin-restricted 或 access-denied，status 的 syncError 也会保留该原因。Classroom 的自动同步目前仅在网页首页可见并启用时按 15 分钟间隔检查。手机先读服务端已同步的记录。网页推送的 job、日历后台任务、管理员接口及密钥均不能放进 App。
 
 <a id="smoke"></a>
 

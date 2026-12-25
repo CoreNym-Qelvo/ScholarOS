@@ -11,8 +11,14 @@ import { HttpError } from "./http";
 import { getState, writeState } from "./store";
 import { reconcileGoogle, type GoogleSyncState } from "./calendar-google-events";
 import { nativeOAuthState, type NativeOAuthProvider } from "./native-oauth";
+import { googleIdentityForUser } from "./local-auth";
+import {
+  assertPersonalCalendarAccount, clearGoogleServiceAccount, getGoogleServiceAccount,
+  GoogleAccountError, googleAccountProfile, saveGoogleServiceAccount, type GoogleAccountProfile,
+} from "./google-accounts";
 
 const scope = "https://www.googleapis.com/auth/calendar.app.created";
+const calendarScopes = `openid email ${scope}`;
 const callbackPath = "/api/calendar-tools/google-callback";
 const oauthCookie = "ossd_calendar_oauth";
 const api = "https://www.googleapis.com/calendar/v3";
@@ -122,23 +128,26 @@ function googleClient(accessToken: string, signal: AbortSignal) {
 export async function googleStatus(user: User) {
   const configured = !!googleConfig();
   const connection = user.guest ? undefined : await connectionFor(user);
+  const account = user.guest ? null : await getGoogleServiceAccount(user, "calendar");
+  const identity = user.guest ? null : await googleIdentityForUser(user.id);
   return {
     configured, connected: !!connection?.refresh_token, syncedAt: connection?.synced_at ?? null,
     syncError: connection?.sync_error ?? null,
+    accountEmail: account?.email ?? identity?.email ?? null,
   };
 }
 
 export async function startGoogle(user: User) {
   if (user.guest) throw new HttpError(403, "Sign in to connect Google Calendar.");
-  return beginGoogleConsent(user, requiredConfig(), scope, oauthCookie, callbackPath);
+  return beginGoogleConsent(user, requiredConfig(), calendarScopes, oauthCookie, callbackPath, "select_account consent");
 }
 
 export async function startGoogleNative(user: User) {
   if (user.guest) throw new HttpError(403, "Sign in to connect Google Calendar.");
-  return beginNativeGoogleConsent(user, requiredConfig(), scope, "calendar");
+  return beginNativeGoogleConsent(user, requiredConfig(), calendarScopes, "calendar", "select_account consent");
 }
 
-export function beginNativeGoogleConsent(user: User, config: GoogleOAuthConfig, scope: string, provider: NativeOAuthProvider) {
+export function beginNativeGoogleConsent(user: User, config: GoogleOAuthConfig, scope: string, provider: NativeOAuthProvider, prompt = "consent") {
   if (!localMode) throw new HttpError(503, "Native Google authorization is unavailable.");
   if (user.guest) throw new HttpError(403, "Sign in to connect Google.");
   const verifier = randomBytes(32).toString("base64url");
@@ -147,12 +156,12 @@ export function beginNativeGoogleConsent(user: User, config: GoogleOAuthConfig, 
   url.search = new URLSearchParams({
     client_id: config.clientId, redirect_uri: config.redirect, response_type: "code", scope,
     state, code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-    code_challenge_method: "S256", access_type: "offline", prompt: "consent",
+    code_challenge_method: "S256", access_type: "offline", prompt,
   }).toString();
   return { url: url.href };
 }
 
-export async function beginGoogleConsent(user:User,config:ReturnType<typeof requiredConfig>,scope:string,oauthCookie:string,callbackPath:string){
+export async function beginGoogleConsent(user:User,config:ReturnType<typeof requiredConfig>,scope:string,oauthCookie:string,callbackPath:string,prompt="consent"){
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
   const envelope = encryptSecret(JSON.stringify({ state, verifier, expires: Date.now() + 600_000 }), oauthContext(user));
@@ -163,21 +172,28 @@ export async function beginGoogleConsent(user:User,config:ReturnType<typeof requ
   url.search = new URLSearchParams({
     client_id: config.clientId, redirect_uri: config.redirect, response_type: "code", scope,
     state, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256",
-    access_type: "offline", prompt: "consent",
+    access_type: "offline", prompt,
   }).toString();
   return { url: url.href };
 }
 
-export async function tokenRequest(config: ReturnType<typeof requiredConfig>, parameters: Record<string, string>, signal?: AbortSignal) {
+export async function tokenRequest(
+  config: ReturnType<typeof requiredConfig>, parameters: Record<string, string>, signal?: AbortSignal, label = "Google Calendar",
+) {
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", redirect: "error", cache: "no-store", signal: signal ?? AbortSignal.timeout(10_000),
     body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret, ...parameters }),
   });
   if (!response.ok) {
-    if (parameters.grant_type === "refresh_token" && response.status === 400) {
-      throw new HttpError(409, "Google authorization expired. Reconnect Google Calendar and retry.");
+    const failure = await response.json().catch(() => null) as { error?: string } | null;
+    if (failure?.error === "admin_policy_enforced") {
+      throw new GoogleAccountError("admin-restricted",
+        "Your Google Workspace administrator has restricted access to this app. Ask your school administrator to allow it, then reconnect your Google account.", 403);
     }
-    throw new HttpError(502, "Google Calendar authorization failed.");
+    if (parameters.grant_type === "refresh_token" && response.status === 400) {
+      throw new GoogleAccountError("reauth", `Google authorization expired. Reconnect ${label} and retry.`, 409);
+    }
+    throw new HttpError(502, `${label} authorization failed.`);
   }
   return z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1).optional(), scope: z.string().optional() })
     .parse(await response.json());
@@ -208,10 +224,21 @@ export async function finishGoogleNative(user: User, code: string, verifier: str
 }
 
 async function finishGoogleAuthorization(user: User, config: GoogleOAuthConfig, code: string, verifier: string) {
+  const token = await tokenRequest(config, {
+    code, code_verifier: verifier, grant_type: "authorization_code", redirect_uri: config.redirect,
+  });
+  const refreshToken = token.refresh_token;
+  if (!refreshToken || !token.scope?.split(" ").includes(scope)) {
+    throw new HttpError(403, "Allow Calendar access when connecting your Google account.");
+  }
+  const account = await googleAccountProfile(token.access_token);
+  await assertPersonalCalendarAccount(user, account);
+  const previous = await getGoogleServiceAccount(user, "calendar");
   await leased(user, async (connection, lease) => {
-    const token = await tokenRequest(config, { code, code_verifier: verifier, grant_type: "authorization_code", redirect_uri: config.redirect });
-    if (!token.refresh_token || !token.scope?.split(" ").includes(scope)) {
-      throw new HttpError(403, "Allow Calendar access when connecting your Google account.");
+    if (previous && previous.sub !== account.sub) {
+      connection.calendar_id = null;
+      connection.event_state = {};
+      connection.synced_at = null;
     }
     if (connection.calendar_id) {
       const google = googleClient(token.access_token,AbortSignal.timeout(10_000));
@@ -223,22 +250,29 @@ async function finishGoogleAuthorization(user: User, config: GoogleOAuthConfig, 
       } else if (!available.ok) throw new HttpError(502, "Google Calendar could not verify the connected calendar.");
     }
     await saveConnection(user, lease, {
-      ...connection, refresh_token: encryptSecret(token.refresh_token, authContext(user)), sync_error:null,
+      ...connection, refresh_token: encryptSecret(refreshToken, authContext(user)), sync_error:null,
     });
   });
+  await saveGoogleServiceAccount(user, "calendar", account);
 }
 
-export async function saveGoogleRefreshToken(user: User, refreshToken: string) {
+export async function saveGoogleRefreshToken(
+  user: User, refreshToken: string, account?: GoogleAccountProfile,
+) {
   if (user.guest || !googleConfig() || !refreshToken) return;
+  const previous = await getGoogleServiceAccount(user, "calendar");
   await leased(user, async (connection, lease) => {
+    const switched = !!account && !!previous && previous.sub !== account.sub;
     await saveConnection(user, lease, {
-      ...connection, refresh_token: encryptSecret(refreshToken, authContext(user)), sync_error: null,
+      ...connection, ...(switched ? { calendar_id: null, event_state: {}, synced_at: null } : {}),
+      refresh_token: encryptSecret(refreshToken, authContext(user)), sync_error: null,
     });
   });
+  if (account) await saveGoogleServiceAccount(user, "calendar", account);
 }
 
 export async function disconnectGoogle(user: User) {
-  return leased(user, async (connection, lease) => {
+  const result = await leased(user, async (connection, lease) => {
     if (connection.refresh_token) {
       const token = decryptSecret(connection.refresh_token, authContext(user));
       const response = await fetch("https://oauth2.googleapis.com/revoke", {
@@ -249,6 +283,8 @@ export async function disconnectGoogle(user: User) {
     await saveConnection(user, lease, { ...connection, refresh_token: null, sync_error:null });
     return { connected: false };
   });
+  await clearGoogleServiceAccount(user, "calendar");
+  return result;
 }
 
 const interrupted = "Google Calendar sync will retry.";

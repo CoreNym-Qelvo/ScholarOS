@@ -19,6 +19,13 @@ const scores = {
   weight: percent.default(0),
   estimated: z.boolean().default(false),
 };
+const classroomSubmissionSchema = z.object({
+  state: z.string().max(40).default("NEW"),
+  late: z.boolean().default(false),
+  assignedGrade: z.number().nonnegative().nullable().default(null),
+  maxPoints: z.number().nonnegative().nullable().default(null),
+  workType: z.string().max(64).optional(),
+});
 export const courseStatuses = ["Not Started","In Progress","Completed","Dropped"] as const;
 export const courseColors = ["#c7acfc", "#8be2c2", "#ffbd91", "#a5cdf8", "#f5afca", "#eada83"] as const;
 export const codeKey = (code: string) => code.replace(/\s/g, "").toUpperCase();
@@ -134,6 +141,7 @@ export const schemas = {
     calendarHidden:z.boolean().optional(),
     status:z.enum(assignmentStatuses).default("Not Started"), ...scores,
     submittedAt:iso.nullable().default(null), feedback:text, attachmentId:link,
+    classroom:classroomSubmissionSchema.optional(),
   }).refine(a=>a.score===null ? a.status!=="Graded" : a.score<=a.maxScore,"Check the score and maximum"),
   grades: z.object({
     ...common,courseId:z.uuid(), category:label, ...scores, status:z.enum(["Ungraded","Graded"]).default("Graded"),

@@ -14,4 +14,6 @@
 \ir 0007_google_login.sql
 \ir 0008_web_push.sql
 \ir 0009_mobile_sync.sql
+\ir 0010_assessment_sources.sql
+\ir 0011_dual_google_accounts.sql
 \ir local-grants.sql
