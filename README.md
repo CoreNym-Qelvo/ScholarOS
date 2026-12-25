@@ -1,5 +1,7 @@
 # ScholarOS (OSSD Hub)
 
+[![Version](https://img.shields.io/badge/version-1.2.0-007ec6?style=flat&labelColor=444)](package.json) [![Next.js](https://img.shields.io/badge/Next.js-16-000000?style=flat&labelColor=444)](https://nextjs.org) [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?style=flat&labelColor=444)](https://www.typescriptlang.org) [![React](https://img.shields.io/badge/React-19-087ea4?style=flat&labelColor=444)](https://react.dev) [![Platform](https://img.shields.io/badge/platform-PWA-2c8ca2?style=flat&labelColor=444)](public/manifest.webmanifest) [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022.16-339933?style=flat&labelColor=444)](package.json) [![Engine](https://img.shields.io/badge/engine-PostgreSQL%2Bpgvector-336791?style=flat&labelColor=444)](https://github.com/pgvector/pgvector) [![License](https://img.shields.io/badge/license-Apache--2.0-4c9a20?style=flat&labelColor=444)](LICENSE)
+
 ScholarOS is a high-school academic workspace: courses, assignments, grades, calendar, study tracking, notes, ESL tools, and graduation progress in one place. This repository now also includes the **AI Learning Assistant**, which turns a student's own course materials into a searchable knowledge tree, grounded tutor, beginner-level explanations, quizzes, and a spaced-repetition review loop, **GradePilot**, a grade-management, analytics and AI academic-advisor workspace, and an **Admin Panel** for accounts, AI providers, model routing, usage, settings and audit logs.
 
 ## Tech stack
