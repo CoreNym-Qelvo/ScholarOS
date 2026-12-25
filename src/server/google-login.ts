@@ -24,7 +24,7 @@ const pendingAge = 30 * 60;
 const oauthAge = 10 * 60;
 
 type PendingGoogle = { mobile?:Binding;
-  sub: string; email: string; refreshToken?: string; locale?: "en" | "zh"; expires: number;
+  sub: string; email: string; hostedDomain?: string; refreshToken?: string; locale?: "en" | "zh"; expires: number;
 };
 
 function googleLoginConfig() {
@@ -66,7 +66,7 @@ export async function startGoogleLogin(locale?: string,mobile?:Binding) {
   url.search = new URLSearchParams({
     client_id: config.clientId, redirect_uri: config.redirect, response_type: "code", scope: loginScope,
     state, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256",
-    access_type: "offline", prompt: "consent", include_granted_scopes: "true",
+    access_type: "offline", prompt: "select_account consent", include_granted_scopes: "true",
   }).toString();
   return url.href;
 }
@@ -76,8 +76,8 @@ async function readPending(): Promise<PendingGoogle | null> {
   if (!raw) return null;
   try {
     const pending = z.object({
-      sub: z.string().min(1), email: z.string().email(), refreshToken: z.string().min(1).optional(),
-      mobile:binding.optional(),locale: z.enum(["en", "zh"]).optional(), expires: z.number(),
+      sub: z.string().min(1), email: z.string().email(), hostedDomain: z.string().trim().min(1).optional(),
+      refreshToken: z.string().min(1).optional(), mobile:binding.optional(),locale: z.enum(["en", "zh"]).optional(), expires: z.number(),
     }).parse(JSON.parse(decryptSecret(raw, "google-login-pending")));
     return pending.expires > Date.now() ? pending : null;
   } catch {
@@ -110,12 +110,12 @@ async function signInLocal(user: User, commit: (session: LocalSession) => Promis
   });
 }
 
-async function finishExisting(user: User, refreshToken: string | undefined, locale?: "en" | "zh",mobile?:Binding) {
+async function finishExisting(user: User, refreshToken: string | undefined, locale?: "en" | "zh",mobile?:Binding,account?:{sub:string;email:string;hostedDomain?:string}) {
   const access = await ensureUserAccess(user);
   if (access.status !== "active") throw new HttpError(403, "This account has been disabled. Contact an administrator.");
   await signInLocal(user, session => startLocalSessionById(user.id, session));
   const profile = await signInProfile(user, locale);
-  if (refreshToken) await saveGoogleRefreshToken({ ...user, role: access.role }, refreshToken).catch(() => {});
+  if (refreshToken) await saveGoogleRefreshToken({ ...user, role: access.role }, refreshToken, account).catch(() => {});
   await clearPending();
   if(mobile)return handoff(user.id,mobile);
   return profile.academicSetupPending ? "/academic-setup" : "/dashboard";
@@ -156,22 +156,24 @@ export async function finishGoogleLogin(url: URL) {
   });
   if (!profileResponse.ok) return "/login?google=failed";
   const identity = z.object({
-    sub: z.string().min(1), email: z.string().email(), email_verified: z.boolean(),
+    sub: z.string().min(1), email: z.string().email(), email_verified: z.boolean(), hd: z.string().trim().min(1).optional(),
   }).parse(await profileResponse.json());
   if (identity.email_verified === false) return "/login?google=unverified";
   const email = identity.email.trim().toLowerCase();
+  const hostedDomain = identity.hd?.trim().toLowerCase();
+  const account = { sub: identity.sub, email, ...(hostedDomain ? { hostedDomain } : {}) };
   const refreshToken = token.scope?.split(/\s+/).includes(calendarScope) ? token.refresh_token : undefined;
   const linked = await accountByGoogleSub(identity.sub);
   if (linked) {
-    return finishExisting({ id: linked.id, email: linked.email, name: linked.name, guest: false }, refreshToken, oauth.locale,oauth.mobile);
+    return finishExisting({ id: linked.id, email: linked.email, name: linked.name, guest: false }, refreshToken, oauth.locale,oauth.mobile,account);
   }
   const existing = await accountRecordByEmail(email);
   if (existing) {
     await linkGoogleIdentity(existing.id, identity.sub, email);
-    return finishExisting({ id: existing.id, email, name: existing.name, guest: false }, refreshToken, oauth.locale,oauth.mobile);
+    return finishExisting({ id: existing.id, email, name: existing.name, guest: false }, refreshToken, oauth.locale,oauth.mobile,account);
   }
   await writePending({
-    sub: identity.sub, email, refreshToken, mobile:oauth.mobile,locale: oauth.locale, expires: Date.now() + pendingAge * 1000,
+    sub: identity.sub, email, hostedDomain, refreshToken, mobile:oauth.mobile,locale: oauth.locale, expires: Date.now() + pendingAge * 1000,
   });
   return `/register?google=1${oauth.locale ? `&lang=${oauth.locale}` : ""}`;
 }
@@ -189,7 +191,7 @@ export async function registerGoogleAccount(input: Record<string, unknown>, gues
   await signInLocal(account, session => createLocalAccount(account, null, !!guest?.guest, session, locale, details));
   await linkGoogleIdentity(id, pending.sub, pending.email);
   await ensureUserAccess(account);
-  if (pending.refreshToken) await saveGoogleRefreshToken(account, pending.refreshToken).catch(() => {});
+  if (pending.refreshToken) await saveGoogleRefreshToken(account, pending.refreshToken, { sub: pending.sub, email: pending.email, ...(pending.hostedDomain ? { hostedDomain: pending.hostedDomain } : {}) }).catch(() => {});
   await clearPending();
   return { redirect: pending.mobile?await handoff(id,pending.mobile):"/academic-setup" };
 }

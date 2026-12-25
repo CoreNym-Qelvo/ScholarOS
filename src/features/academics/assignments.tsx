@@ -15,6 +15,28 @@ import { Back, CourseFilter, options, percent, SearchBox, Tabs, Tag, term } from
 const dateFormat: Intl.DateTimeFormatOptions = { day:"numeric", month:"short", year:"numeric", hour:"numeric", minute:"2-digit" };
 export const isOverdue = (item: Assignment) => !isDone(item) && Date.parse(item.dueDate) < Date.now();
 const byDueDate = (a: Assignment, b: Assignment) => Date.parse(a.dueDate) - Date.parse(b.dueDate);
+function classroomStateLabel(state: string, t: (en: string, zh: string) => string) {
+  switch (state) {
+    case "TURNED_IN": return t("Turned in", "已提交");
+    case "RETURNED": return t("Returned", "已批改");
+    case "CREATED": return t("Draft", "草稿");
+    case "RECLAIMED_BY_STUDENT": return t("Reclaimed", "已取回");
+    default: return t("Not started", "未开始");
+  }
+}
+function classroomSummary(item: Assignment, t: (en: string, zh: string) => string) {
+  if (!item.classroom) return "";
+  const grade = item.classroom.assignedGrade;
+  const max = item.classroom.maxPoints;
+  return [classroomStateLabel(item.classroom.state, t),
+    ...(grade != null ? [`${grade}${max != null ? "/" + max : ""}`] : []),
+    ...(item.classroom.late ? [t("Late", "迟交")] : [])].join(" · ");
+}
+function ClassroomHint({ item }: { item: Assignment }) {
+  const { t } = useHub();
+  if (!item.classroom) return null;
+  return <div className="acad-hint">{t("Google Classroom", "Google 课堂")} · {classroomSummary(item, t)}</div>;
+}
 
 function useChangeStatus() {
   const { t, save, open, ask } = useHub();
@@ -73,6 +95,7 @@ function AssignmentList({ items, single }: { items: Assignment[]; single: boolea
         <td className="acad-title">
           <Link className="acad-link" href={`/assignments/${item.id}`}>{item.title}</Link>
           <div className="acad-hint">{term(t,item.type)}</div>
+          <ClassroomHint item={item}/>
         </td>
         {!single && <td><Link className="acad-link" href={`/courses/${item.courseId}`}>{courseCodes.get(item.courseId)}</Link></td>}
         <td className={isOverdue(item) ? "acad-warn" : ""}>
@@ -189,6 +212,12 @@ export function AssignmentDetail({ id }: { id: string }) {
         <div><dt>{t("Submitted at","提交时间")}</dt><dd>{item.submittedAt ? date(item.submittedAt) : "\u2013"}</dd></div>
         <div><dt>{t("Score","得分")}</dt><dd>{item.score ?? "\u2013"} / {item.maxScore} {item.estimated && <Tag value="Estimated"/>}</dd></div>
         <div><dt>{t("Weight","权重")}</dt><dd>{percent(item.weight)}</dd></div>
+        {item.classroom && <>
+          <div><dt>{t("Classroom submission","课堂提交")}</dt><dd>{classroomStateLabel(item.classroom.state, t)}{item.classroom.late ? ` · ${t("Late","迟交")}` : ""}</dd></div>
+          <div><dt>{t("Classroom grade","课堂成绩")}</dt><dd>{item.classroom.assignedGrade == null
+            ? t("Not graded","尚未给分")
+            : `${item.classroom.assignedGrade}${item.classroom.maxPoints != null ? ` / ${item.classroom.maxPoints}` : ""}`}</dd></div>
+        </>}
       </dl>
     </div>
     <section className="panel stack">

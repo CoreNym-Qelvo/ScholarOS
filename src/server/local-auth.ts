@@ -131,6 +131,13 @@ export async function accountByGoogleSub(googleSub: string) {
   return row ? { id: String(row.id), name: String(row.name), email: String(row.email || "") } : null;
 }
 
+export async function googleIdentityForUser(userId: string) {
+  const row = localPostgres
+    ? (await pg().execute(sql`select google_sub, email from google_identities where user_id = ${userId}`))[0]
+    : sqlite().prepare("SELECT google_sub, email FROM google_identities WHERE user_id = ?").get(userId);
+  return row ? { googleSub: String(row.google_sub), email: String(row.email || "").toLowerCase() } : null;
+}
+
 export async function linkGoogleIdentity(userId: string, googleSub: string, email: string) {
   if (localPostgres) {
     await pg().execute(sql`insert into google_identities (user_id, google_sub, email)

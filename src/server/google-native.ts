@@ -32,6 +32,7 @@ type NativeGoogleIdentity = {
   givenName?: string;
   familyName?: string;
   picture?: string;
+  hostedDomain?: string;
 };
 
 async function verifyIdToken(idToken: string): Promise<NativeGoogleIdentity> {
@@ -57,6 +58,7 @@ async function verifyIdToken(idToken: string): Promise<NativeGoogleIdentity> {
   const issuer = typeof payload.iss === "string" ? payload.iss : "";
   const exp = Number(payload.exp || 0);
   const emailVerified = payload.email_verified === true || payload.email_verified === "true";
+  const hostedDomain = typeof payload.hd === "string" && payload.hd.trim() ? payload.hd.trim().toLowerCase() : undefined;
   if (aud !== clientId) throw new HttpError(401, "Google sign-in was issued for a different application.");
   if (!sub) throw new HttpError(401, "Google sign-in did not include an account identity.");
   if (!email || !emailVerified) throw new HttpError(401, "Use a verified Google email address.");
@@ -70,6 +72,7 @@ async function verifyIdToken(idToken: string): Promise<NativeGoogleIdentity> {
     givenName: typeof payload.given_name === "string" ? payload.given_name : undefined,
     familyName: typeof payload.family_name === "string" ? payload.family_name : undefined,
     picture: typeof payload.picture === "string" ? payload.picture : undefined,
+    hostedDomain,
   };
 }
 

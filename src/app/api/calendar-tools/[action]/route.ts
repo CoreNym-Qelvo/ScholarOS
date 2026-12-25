@@ -6,6 +6,7 @@ import { applyStudy, previewStudy } from "@/server/calendar-planner";
 import { emailReminderAvailable, sendCalendarReminders } from "@/server/calendar-reminders";
 import { errorResponse, HttpError, json, readBody, validOrigin } from "@/server/http";
 import { nativeOAuthCallback, nativeOAuthUser, readNativeOAuthState } from "@/server/native-oauth";
+import { googleAccountErrorCode } from "@/server/google-accounts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,8 +39,9 @@ export async function GET(request: Request, route: Route) {
     try {
       await finishGoogle(await requireUser(request), url);
       return calendarRedirect("connected");
-    } catch {
-      return calendarRedirect("failed");
+    } catch (error) {
+      const code = googleAccountErrorCode(error);
+      return calendarRedirect(code === "account-mismatch" ? code : "failed");
     }
   }
   try {

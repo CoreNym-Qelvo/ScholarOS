@@ -36,7 +36,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
     </div>
     <section className={styles.google}>
       <h2>{t("How ScholarOS works with Google","ScholarOS 如何使用 Google 服务")}</h2>
-      <p>{t("You can use ScholarOS without a Google account. Google sign-in requests your account ID, verified email and permission to manage the ScholarOS calendar. Classroom requires separate approval.", "无需 Google 账户也能使用 ScholarOS。Google 登录会请求账户标识、已验证的邮箱和 ScholarOS 专用日历管理权限。课堂需另行授权。")}</p>
+      <p>{t("You can use ScholarOS without a Google account. Use your personal Google account to sign in and sync Calendar. Google Classroom has its own connection and can use any Google account, including the same account.", "无需 Google 账户也能使用 ScholarOS。个人 Google 账号用于登录和同步日历；Google 课堂需单独连接，可使用任意 Google 账号，也可以与个人账号相同。")}</p>
       <p><b>Google Classroom</b> · {t("Import assignments, due dates and material descriptions from courses you select. Access is read-only.", "以只读方式从选定课程导入作业、截止日期和材料说明。")}</p>
       <p><b>Google Calendar</b> · {t("Sync deadlines and events in a dedicated calendar created by ScholarOS. Your other calendars stay private.", "在 ScholarOS 创建的专用日历中同步截止日期和活动，不读取其他日历。")}</p>
       <p>{t("For example, when you import a history essay from Classroom, ScholarOS adds the due date to your assignments. With calendar sync enabled, you can see that deadline in Google Calendar alongside your study sessions.", "例如，从 Google 课堂导入历史论文作业后，ScholarOS 会记录交稿日期。开启日历同步后，即可在 Google 日历中同时查看截止日期和学习安排。")}</p>

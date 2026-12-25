@@ -29,7 +29,8 @@ test("native Google OAuth state is encrypted, account-bound and single-provider"
   assert.equal(state.startsWith("native."), true);
   assert.deepEqual(readNativeOAuthState(state, "calendar"), {userId: user.id, verifier});
   assert.equal(readNativeOAuthState(state, "classroom"), null);
-  assert.equal(readNativeOAuthState(`${state.slice(0, -1)}x`, "calendar"), null);
+  const marker = Math.floor(state.length / 2);
+  assert.equal(readNativeOAuthState(`${state.slice(0, marker)}${state[marker] === "A" ? "B" : "A"}${state.slice(marker + 1)}`, "calendar"), null);
 
   assert.equal((await nativeOAuthUser(user.id))?.email, user.email);
   assert.equal(await nativeOAuthUser(randomUUID()), null);

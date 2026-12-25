@@ -64,9 +64,9 @@ const privacyEn: LegalSection[] = [
   {
     title: "6. Google user data access and use",
     paragraphs: [
-      "Sign in with Google uses OpenID Connect (openid and email). We read your Google account identifier and verified email to locate, create or link your ScholarOS account and authenticate you. We retain this link until account deletion. You can also register with email without granting Google access.",
-      "Google Calendar. Web sign-in also requests calendar.app.created so we can create a dedicated ScholarOS calendar and read, add, update and remove its events. We exchange event IDs, titles, dates, times and descriptions with Google to synchronize your schedule and deadlines. We store the calendar ID, event mappings, sync status and changes imported into your workspace. This permission does not give us access to your primary calendar.",
-      "Google Classroom. When you connect Classroom separately, we request read-only access to list active courses (classroom.courses.readonly), read your coursework (classroom.coursework.me.readonly) and read course materials (classroom.courseworkmaterials.readonly). You choose which courses to match. We use identifiers, titles, descriptions, due dates and Classroom links to create or update assignments and notes. We do not modify Classroom or request Google Drive access.",
+      "Sign in with Google uses OpenID Connect (openid and email) with your personal Google account. We read the Google account identifier and verified email to locate, create or link your ScholarOS account and authenticate you. This personal account remains your OSSD Hub identity and may be a personal Gmail account or a Google Workspace account. You can also register with email without granting Google access.",
+      "Google Calendar. Web sign-in also requests calendar.app.created so we can create a dedicated ScholarOS calendar and read, add, update and remove its events. Calendar sync uses the personal Google account used for sign-in. We exchange event IDs, titles, dates, times and descriptions with Google to synchronize your schedule and deadlines. We store the calendar ID, event mappings, sync status and changes imported into your workspace. This permission does not give us access to your primary calendar.",
+      "Google Classroom. When you connect Classroom separately with a Google account (which may be your personal account or another account, personal Gmail or Google Workspace), we request read-only access to list active courses (classroom.courses.readonly), read your coursework (classroom.coursework.me.readonly), read course materials (classroom.courseworkmaterials.readonly) and read your own submissions and assigned grades (classroom.student-submissions.me.readonly). You choose which courses to match. We use identifiers, titles, descriptions, due dates and Classroom links to create or update assignments and notes. We also store course state, assignment work type, submission state, late status, points and assigned grade as read-only Classroom information. Your local assignment progress and grades are not changed. We do not modify Classroom or request Google Drive access.",
     ],
   },
   {
@@ -75,18 +75,18 @@ const privacyEn: LegalSection[] = [
     items: [
       "calendar.app.created — Create secondary Google calendars and view, create, change and delete events on calendars created by this app. ScholarOS uses this access to keep your dedicated calendar and academic deadlines in sync.",
       "classroom.courses.readonly — View your Google Classroom courses. We read active course names and IDs so you can match a class to a ScholarOS course.",
-      "classroom.student-submissions.me.readonly — Allows viewing your own Google Classroom coursework, submissions and grades. The current web importer reads assignment details through the coursework permission below. It does not fetch student submissions, import grades or change marks.",
+      "classroom.student-submissions.me.readonly — View your own Google Classroom submissions and assigned grades. We show the submission state (for example turned in or returned), late status and assigned grade as read-only information alongside the imported assignment. We do not change Classroom or your local grades.",
       "userinfo.email — Read your primary Google Account email address and verification status. We store the verified address to identify and link your account and prevent duplicate registrations.",
       "userinfo.profile — View basic profile details, including information you have made public. During native mobile registration, Google may supply a display name, given and family names and photo URL. We return these to the app for profile confirmation. We store the name you submit and do not automatically save the Google photo. Web sign-in does not request this additional scope.",
       "openid — Associate your sign-in with your Google identity. We store the unique Google subject identifier to recognize your account on future visits.",
-      "classroom.coursework.me.readonly — Read coursework assigned to you. We import titles, descriptions, links and deadlines from the courses you select so you can track assignments.",
+      "classroom.coursework.me.readonly — Read coursework assigned to you and its grades. We import titles, descriptions, links, deadlines and points from the courses you select so you can track assignments.",
       "classroom.courseworkmaterials.readonly — Read course material posts. We use their titles, descriptions and links to organize study notes. We do not download attached Drive files.",
     ],
   },
   {
     title: "6.2 Google data storage and protection",
     paragraphs: [
-      "At scholaros.thisiswang.me, HTTPS protects transfers. We store records in PostgreSQL on the application server, with account-level access controls. We encrypt refresh tokens at rest to allow sync without repeated sign-in. Access tokens are used for Google API requests. We keep the sync credentials while connected. The server stores uploaded files outside the public website.",
+      "At scholaros.thisiswang.me, HTTPS protects transfers. We store records in PostgreSQL on the application server, with account-level access controls. We encrypt the personal Calendar refresh token and the Google Classroom refresh token separately, along with each account's Google subject identifier and email. Access tokens are used only for Google API requests. We keep the sync credentials while connected. The server stores uploaded files outside the public website.",
     ],
   },
   {
@@ -99,8 +99,8 @@ const privacyEn: LegalSection[] = [
   {
     title: "6.4 Google data retention and deletion",
     paragraphs: [
-      "We keep the Google account ID and verified email while your ScholarOS account exists. We retain imported Classroom notes, assignments and synced events until you delete the records or your account. Disconnecting stops future synchronization.",
-      "Disconnect Calendar in Calendar settings and Classroom in its connection panel to stop sync and remove the stored credentials. You can also revoke ScholarOS access in your Google Account. Revocation alone does not erase imported copies. Delete individual notes, assignments or events in ScholarOS, or use Settings → Profile → Delete account to remove your account, Google identity link, tokens and associated records. The original Classroom content and existing copies in Google Calendar remain under your Google account controls. For help, email dannio.nex@hotmail.com.",
+      "We keep the Google account ID and verified email while your ScholarOS account exists. We retain imported Classroom notes, assignments and synced events until you delete the records or your account. Disconnecting the Google Classroom account stops future Classroom synchronization and removes its stored credentials, but keeps imported assignments and notes. Replacing the Google Classroom account does not change your personal OSSD Hub identity.",
+      "Disconnect Calendar in Settings → Integrations → Google Services or Calendar settings, and Classroom under Integrations. Each service has its own encrypted token. You can also revoke ScholarOS access in your Google Account. Revocation alone does not erase imported copies. Delete individual notes, assignments or events in ScholarOS, or use Settings → Profile → Delete account to remove your account, Google identity links, tokens and associated records. The original Classroom content and existing copies in Google Calendar remain under your Google account controls. For help, email dannio.nex@hotmail.com.",
     ],
   },
   {
@@ -124,7 +124,7 @@ const privacyEn: LegalSection[] = [
     items: [
       "Cloudflare routes and protects HTTPS traffic and processes network details such as IP addresses and request information. Our server host provides the infrastructure for the application, database and private files.",
       "With an AI provider, only for features you enable.",
-      "With Google for Calendar or Classroom if you connect them. Classroom credentials and mobile push tokens are encrypted on the server. Applications, backgrounds, preferences and study drafts sync across devices.",
+      "With Google for Calendar or Classroom if you connect them, using separate personal and Google Classroom authorizations. Calendar and Classroom credentials and mobile push tokens are encrypted on the server. Applications, backgrounds, preferences and study drafts sync across devices.",
       "Anyone with a family link can read the categories you select until you revoke it, issue a replacement or seven days pass. Revocation stops new requests and cannot erase copies already seen or saved.",
       "If you enable push, the server stores an encrypted browser subscription and sends generic class and assignment reminders via the browser push service.",
       "With administrators of this deployment, who can see account status, academic profile summaries, activity counts, AI usage statistics, and audit logs. Admin views are designed not to include private files, conversation bodies, or notes.",
@@ -148,7 +148,7 @@ const privacyEn: LegalSection[] = [
   {
     title: "12. Your choices",
     paragraphs: [
-      "You can review and update profile information in Settings, change AI and reminder consents, disconnect Google Calendar, and delete your account. You can also ask the deployment operator to help with access, correction, or deletion if you cannot complete those steps yourself.",
+      "You can review and update profile information in Settings, change AI and reminder consents, connect or disconnect the personal Google Calendar and the Google Classroom account, and delete your account. You can also ask the deployment operator to help with access, correction, or deletion if you cannot complete those steps yourself.",
     ],
   },
   {
@@ -217,9 +217,9 @@ const privacyZh: LegalSection[] = [
   {
     title: "6. Google 用户数据的访问和用途",
     paragraphs: [
-      "Google 登录使用 OpenID Connect（openid 和 email）。我们读取 Google 账户标识和经验证的邮箱，用于识别、创建、关联和验证 ScholarOS 账户。关联保留至账户删除。你也可以使用邮箱注册，无需授权 Google。",
+      "Google 登录使用 OpenID Connect（openid 和 email）。我们读取 Google 账户标识和经验证的邮箱，用于识别、创建、关联和验证 ScholarOS 账户。关联保留至账户删除。该个人账号可以是个人 Gmail 账号或 Google Workspace 账号。你也可以使用邮箱注册，无需授权 Google。",
       "网页版 Google 登录同时申请 calendar.app.created 权限，用于创建 ScholarOS 专用日历，读取、新增、更新和删除其中的日程。我们与 Google 交换日程标识、标题、日期、时间和说明，以同步课表和截止日期。我们保存日历标识、日程对应关系、同步状态和导入工作区的变更。此权限无法访问你的主日历。",
-      "Google Classroom 需另行连接。我们以只读方式列出在读课程（classroom.courses.readonly）、读取你的课程作业（classroom.coursework.me.readonly）和课程材料（classroom.courseworkmaterials.readonly）。你选择匹配的课程后，我们使用标识、标题、说明、截止日期和课堂链接创建或更新作业与笔记。我们不会修改 Google 课堂或申请 Google 云端硬盘权限。",
+      "Google Classroom 使用独立的 Google 账号另行连接，可以使用与登录和日历相同的个人账号或任意其他 Google 账号，不要求 Workspace 账号。我们以只读方式列出在读课程（classroom.courses.readonly）、读取你的课程作业（classroom.coursework.me.readonly）、课程材料（classroom.courseworkmaterials.readonly）及你本人的提交记录和教师给分（classroom.student-submissions.me.readonly）。你选择匹配的课程后，我们使用标识、标题、说明、截止日期和课堂链接创建或更新作业与笔记，并只读保存课程状态、作业类型、提交状态、是否迟交、分值和教师给分。不会改动本地作业进度或本地成绩，也不会修改 Google 课堂或申请 Google 云端硬盘权限。",
     ],
   },
   {
@@ -228,18 +228,18 @@ const privacyZh: LegalSection[] = [
     items: [
       "calendar.app.created — 创建 Google 辅助日历，并在本应用创建的日历中查看、创建、更改和删除活动，用于同步专用日历中的学业日程与截止日期。",
       "classroom.courses.readonly — 查看你加入的 Google 课堂学习班。我们读取在读课程名称和标识，供你将学习班与 ScholarOS 课程匹配。",
-      "classroom.student-submissions.me.readonly — 此权限允许查看你本人的课堂作业、提交记录和成绩。当前网页导入功能通过下方的课程作业权限读取作业信息，不获取学生提交内容，不导入或修改成绩。",
+      "classroom.student-submissions.me.readonly — 查看你本人的 Google 课堂提交记录和教师给分。我们在导入的作业旁只读显示提交状态（例如已提交、已批改）、是否迟交和得分，不修改 Google 课堂，也不改动你的本地成绩。",
       "userinfo.email — 查看 Google 账户的主电子邮件地址及其验证状态。我们保存已验证的邮箱，用于识别和关联账户，避免重复注册。",
       "userinfo.profile — 查看基本个人资料，包括你已公开的信息。移动端原生注册时，Google 可能提供显示名称、姓、名和头像网址。我们将这些信息返回客户端供你确认，保存你提交的姓名，不自动保存 Google 头像。网页登录不额外申请此权限。",
       "openid — 将本次登录与你在 Google 的身份关联。我们保存 Google 提供的唯一用户标识，方便下次登录时识别账户。",
-      "classroom.coursework.me.readonly — 只读访问分配给你的课程作业，从选定的课程中导入标题、说明、链接和截止时间，便于跟进作业。",
+      "classroom.coursework.me.readonly — 只读访问分配给你的课程作业及成绩，从选定的课程中导入标题、说明、链接、截止时间和分值，便于跟进作业。",
       "classroom.courseworkmaterials.readonly — 只读访问课程材料帖子，使用标题、说明和链接整理学习笔记，不下载附带的云端硬盘文件。",
     ],
   },
   {
     title: "6.2 Google 数据存储与保护",
     paragraphs: [
-      "scholaros.thisiswang.me 使用 HTTPS 传输数据，记录保存在应用服务器的 PostgreSQL 数据库中，按账户控制访问。刷新令牌加密保存至断开连接，以便持续同步。访问令牌用于请求 Google API。上传文件存放在非公开目录。",
+      "scholaros.thisiswang.me 使用 HTTPS 传输数据，记录保存在应用服务器的 PostgreSQL 数据库中，按账户控制访问。个人 Google 日历与 Google 课堂的刷新令牌分别加密保存，并记录各自的 Google 用户标识和邮箱；断开连接时移除。访问令牌仅用于请求 Google API。上传文件存放在非公开目录。",
     ],
   },
   {
@@ -252,8 +252,8 @@ const privacyZh: LegalSection[] = [
   {
     title: "6.4 Google 数据保留与删除",
     paragraphs: [
-      "只要 ScholarOS 账户存在，我们就保留关联的 Google 账户标识和已验证邮箱。导入的课堂笔记、作业及同步的日程保留至你删除相关记录或账户。断开连接会停止后续同步。",
-      "在日历设置和课堂连接面板分别断开连接，即可停止同步并移除保存的凭据。你也可以在 Google 账户中撤销 ScholarOS 的权限。撤销不会自动删除已导入的副本。你可以逐项删除笔记、作业和日程，或在“设置 → 个人资料 → 删除账户”中删除账户、Google 身份关联、令牌及关联记录。Google 课堂原始内容和 Google 日历中已有的副本仍由你的 Google 账户管理。如需协助，请联系 dannio.nex@hotmail.com。",
+      "只要 ScholarOS 账户存在，我们就保留关联的 Google 账户标识和已验证邮箱。导入的课堂笔记、作业及同步的日程保留至你删除相关记录或账户。断开 Google 课堂账号会停止后续 Google 课堂同步并移除其保存的凭据，但会保留已导入的作业和笔记；更换 Google 课堂账号不会改变你的个人 OSSD Hub 身份。",
+      "在“设置 → 集成 → Google 服务”或日历设置中可断开 Google 日历，在集成中可断开 Google 课堂。两个服务分别保存加密令牌。你也可以在 Google 账户中撤销 ScholarOS 的权限。撤销不会自动删除已导入的副本。你可以逐项删除笔记、作业和日程，或在“设置 → 个人资料 → 删除账户”中删除账户、Google 身份关联、令牌及关联记录。Google 课堂原始内容和 Google 日历中已有的副本仍由你的 Google 账户管理。如需协助，请联系 dannio.nex@hotmail.com。",
     ],
   },
   {
@@ -275,7 +275,7 @@ const privacyZh: LegalSection[] = [
     items: [
       "Cloudflare 转发和保护 HTTPS 流量，处理 IP 地址和请求信息等网络数据。服务器托管商为应用、数据库及私有文件提供基础设施。",
       "仅针对你开启的功能，与 AI 服务商共享。",
-      "连接 Google 日历或 Google 课堂后，相关信息与 Google 共享。课堂授权和移动推送令牌在服务端加密保存。申请、背景、偏好和学习草稿随账号同步。",
+      "连接 Google 日历或 Google 课堂后，相关信息与 Google 共享；两者使用独立的个人账号和 Google 课堂授权。日历与课堂授权凭据及移动推送令牌在服务端加密保存。申请、背景、偏好和学习草稿随账号同步。",
       "持有家长链接的人可读取你选择的类别，直至撤销、重新授权或七天到期。撤销阻止新的读取，无法收回已查看或保存的副本。",
       "开启推送后，服务器加密保存浏览器订阅信息，并通过浏览器推送服务发送不含课程和作业名称的提醒。",
       "与本部署的管理员共享。管理员可查看账户状态、学业资料摘要、活动计数、AI 用量统计和审计日志。管理后台的设计不包含私有文件、对话正文或笔记。",
@@ -299,7 +299,7 @@ const privacyZh: LegalSection[] = [
   {
     title: "12. 你的选择",
     paragraphs: [
-      "你可以在设置中查看和更新个人资料，更改 AI 与提醒授权，断开 Google 日历，并删除账户。如果无法自行完成这些操作，也可以请本部署的运营者协助访问、更正或删除。",
+      "你可以在设置中查看和更新个人资料，更改 AI 与提醒授权，连接或断开个人 Google 日历和 Google 课堂账号，并删除账户。如果无法自行完成这些操作，也可以请本部署的运营者协助访问、更正或删除。",
     ],
   },
   {

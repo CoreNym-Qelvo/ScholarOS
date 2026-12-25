@@ -1,0 +1,27 @@
+.google-services{max-width:780px;gap:20px}
+.google-services-intro{display:flex;flex-direction:column;gap:6px}
+.google-services-intro p{margin:0;max-width:67ch}
+.google-account-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+.google-account-card{display:flex;flex-direction:column;gap:13px;min-width:0;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.google-account-head{display:flex;align-items:flex-start;gap:11px;flex-wrap:wrap}
+.google-account-head>div{flex:1;min-width:150px}
+.google-account-head h3{margin:0 0 2px;font-size:15px;line-height:1.35}
+.google-account-head p{margin:0;font-size:12px}
+.google-account-icon{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;border-radius:9px;background:color-mix(in srgb,var(--lilac) 18%,transparent);color:var(--lilac)}
+.google-account-icon.student{background:color-mix(in srgb,var(--blue) 16%,transparent);color:var(--blue)}
+.google-account-badge{display:inline-flex;align-items:center;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:600;white-space:nowrap;background:var(--hover);color:var(--muted)}
+.google-account-badge.connected{background:color-mix(in srgb,var(--mint) 15%,transparent);color:var(--mint)}
+.google-account-email{min-height:22px;margin:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.google-account-status-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:13px;font-size:13px}
+.google-account-ok{color:var(--mint);font-weight:550}
+.google-account-warning{display:flex;align-items:flex-start;gap:7px;margin:0;color:var(--peach);font-size:12px;line-height:1.5}
+.google-account-warning svg{margin-top:2px;flex-shrink:0}
+.google-account-actions{margin-top:auto;padding-top:3px}
+.google-account-card>p.subtle{margin:0}
+.google-services-error{margin:0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--red) 38%,var(--line));border-radius:7px;color:var(--red);font-size:13px}
+.google-services-footnote{margin:0}
+@media(max-width:1050px){.google-account-grid{grid-template-columns:minmax(0,1fr)}}
+
+.google-spin{animation:google-spin .9s linear infinite}
+@keyframes google-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.google-spin{animation:none}}

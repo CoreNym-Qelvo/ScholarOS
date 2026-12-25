@@ -10,7 +10,10 @@ import { emailReminderLeads } from "@/lib/model";
 import { api, useHub } from "@/lib/store";
 
 type Settings = {
-  google: { configured: boolean; connected: boolean; syncedAt: string | null; syncError: string | null };
+  google: {
+    configured: boolean; connected: boolean; syncedAt: string | null; syncError: string | null;
+    accountEmail: string | null;
+  };
   emailAvailable: boolean;
 };
 
@@ -225,11 +228,13 @@ export function CalendarSettingsDialog({ onClose, googleResult }: { onClose: () 
         </select>
       </Field>
       <section className="stack">
-        <h3><CalendarSync size={17}/>Google Calendar</h3>
+        <h3><CalendarSync size={17}/>Google Calendar · {t("personal account", "个人账号")}</h3>
         <p className="muted">{t(
-          "Changes sync automatically between ScholarOS and the dedicated ScholarOS calendar in Google.",
-          "ScholarOS 与 Google 中的 ScholarOS 专用日历会自动双向同步。",
+          "Calendar sync uses the personal Google account you sign in with. Google Classroom has its own connection and can use the same account or another one.",
+          "Google 日历使用你登录的个人 Google 账号同步日程。Google 课堂有独立连接，可以使用同一个账号或其他 Google 账号。",
         )}</p>
+        {settings?.google.connected && settings.google.accountEmail && <small className="muted">{
+          t("Connected account", "已连接账号")} · {settings.google.accountEmail}</small>}
         {settings?.google.syncedAt && <small className="muted">{t("Last synced", "上次同步")} · {
           formatDate(settings.google.syncedAt, timezone, locale, { dateStyle: "medium", timeStyle: "short" })}</small>}
         {googleResult === "connected" && settings?.google.connected && !settings.google.syncedAt &&
@@ -237,6 +242,9 @@ export function CalendarSettingsDialog({ onClose, googleResult }: { onClose: () 
         {settings?.google.syncError && <small className="acad-warn" role="status">{
           settings.google.syncError === "retry" ? t("Sync will retry shortly.", "同步将在稍后重试。") :
           t("Reconnect to resume syncing.", "请重新连接以恢复同步。")}</small>}
+        {googleResult === "account-mismatch" && <small className="acad-warn" role="status">{t(
+          "Connect the same Google account you use to sign in to OSSD Hub.",
+          "请连接你注册 OSSD Hub 时使用的同一个 Google 账号。")}</small>}
         {googleResult === "failed" && <small className="acad-warn" role="status">{t(
           "Google authorization did not finish. Try connecting again.", "Google 授权未完成，请重新连接。")}</small>}
         {!settings ? !error && <small role="status">{t("Loading…", "正在加载…")}</small> :

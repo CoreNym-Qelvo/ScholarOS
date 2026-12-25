@@ -110,6 +110,7 @@ const FINGERPRINTS: Record<string, string> = {
   "0009_mobile_sync": `select to_regclass('public.mobile_private') is not null as applied`,
   "0008_web_push": `select to_regclass('public.student_push') is not null as applied`,
   "0007_google_login": `select to_regclass('public.google_identities') is not null as applied`,
+  "0011_dual_google_accounts": `select to_regclass('public.google_service_accounts') is not null as applied`,
 };
 
 async function fingerprintApplied(client: SqlClient, tag: string): Promise<boolean> {
